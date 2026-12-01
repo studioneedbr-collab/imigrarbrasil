@@ -18,3 +18,10 @@ Thumbs.db
 # Exportações de conversas reais do WhatsApp: CPF, passaporte, chave Pix de clientes.
 # O README sempre disse que estava aqui; não estava.
 conversa/
+
+# /missoes: a apresentação vai CIFRADA para o ar. O texto aberto dela (e as partes que entram
+# na cifra) não pode ir para este repositório, que é público — senão a senha não protege nada.
+site/missoes-fonte/original/
+site/missoes-fonte/partes/interno.*
+site/missoes-fonte/partes/movel.*
+site/missoes-fonte/partes/acesso.css
