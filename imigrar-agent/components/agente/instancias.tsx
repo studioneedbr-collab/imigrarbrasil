@@ -61,6 +61,10 @@ export default function Instancias() {
   const [confirmar, setConfirmar] = useState<{ inst: Instancia; ligar: boolean } | null>(null);
   const [motivo, setMotivo] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  // Trocar a sessão e a chave de uma instância que já existe. É o que se faz quando o
+  // número muda de provedor: criar outra instância deixaria as conversas antigas presas
+  // à credencial velha, respondendo por um canal que não funciona mais.
+  const [credencial, setCredencial] = useState<{ id: string; instanceId: string; token: string } | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -93,6 +97,30 @@ export default function Instancias() {
       }
       setNova({ nome: "", instanceId: "", token: "", clientToken: "" });
       setCriando(false);
+      await carregar();
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function salvarCredencial(inst: Instancia) {
+    if (!credencial || !credencial.instanceId.trim() || !credencial.token.trim()) return;
+    setOcupado(true);
+    setErro(null);
+    setAviso(null);
+    try {
+      const res = await fetch(`/api/agente/instancias/${inst.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ instanceId: credencial.instanceId.trim(), token: credencial.token.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setErro(data.error ?? "Não consegui trocar a credencial.");
+        return;
+      }
+      setCredencial(null);
+      setAviso(`Credencial de "${inst.nome}" trocada. Confira abaixo se o WhatsApp aparece conectado.`);
       await carregar();
     } finally {
       setOcupado(false);
@@ -238,7 +266,46 @@ export default function Instancias() {
                     </span>
                   )}
                 </div>
-                <p className="mt-1 font-mono text-xs text-ib-slate">{inst.instanceId}</p>
+                <p className="mt-1 font-mono text-xs text-ib-slate">
+                  {inst.instanceId}{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCredencial(
+                        credencial?.id === inst.id ? null : { id: inst.id, instanceId: inst.instanceId, token: "" },
+                      )
+                    }
+                    className="font-sans font-semibold text-ib-mar underline-offset-2 hover:underline"
+                  >
+                    {credencial?.id === inst.id ? "cancelar" : "trocar credencial"}
+                  </button>
+                </p>
+                {credencial?.id === inst.id ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <input
+                      value={credencial.instanceId}
+                      onChange={(e) => setCredencial({ ...credencial, instanceId: e.target.value })}
+                      placeholder="ID da sessão na D-API"
+                      className={inputClass}
+                    />
+                    <input
+                      type="password"
+                      value={credencial.token}
+                      onChange={(e) => setCredencial({ ...credencial, token: e.target.value })}
+                      placeholder="API Key da sessão"
+                      autoComplete="off"
+                      className={inputClass}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => salvarCredencial(inst)}
+                      disabled={ocupado || !credencial.instanceId.trim() || !credencial.token.trim()}
+                      className="rounded-lg bg-ib-mar px-3.5 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                    >
+                      Salvar credencial
+                    </button>
+                  </div>
+                ) : null}
                 <p className="mt-0.5 text-xs text-ib-slate">
                   {inst.ultimaMensagem
                     ? `Última mensagem recebida em ${fmtDate(inst.ultimaMensagem)}.`

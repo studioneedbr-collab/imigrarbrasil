@@ -68,7 +68,23 @@ export async function getDapiConfig(): Promise<DapiResolvedConfig> {
   const instanceId = stored.instanceId || env.dapiSessionId;
   const token = stored.token || env.dapiApiKey;
   const baseUrl = normalizeBaseUrl(stored.baseUrl);
-  return { instanceId, token, clientToken: "", baseUrl, configured: Boolean(instanceId && token) };
+  if (instanceId && token) return { instanceId, token, clientToken: "", baseUrl, configured: true };
+
+  // SEM CREDENCIAL ÚNICA, VALE A INSTÂNCIA DE PRODUÇÃO. A credencial mora em dois lugares
+  // (a única, de Integrações, e a de cada instância), e exigir que a mesma chave seja
+  // digitada nos dois é pedir para um deles ficar para trás — com o painel dizendo
+  // "desconectado" enquanto o atendimento funciona.
+  try {
+    const todas = await getRepository().listInstancias();
+    const escolhida =
+      todas.find((i) => i.ambiente === "producao" && i.ativo) ??
+      todas.find((i) => i.ambiente === "producao") ??
+      (todas.length === 1 ? todas[0] : undefined);
+    if (escolhida) return configDaInstancia(escolhida);
+  } catch {
+    // Banco indisponível — segue sem.
+  }
+  return { instanceId, token, clientToken: "", baseUrl, configured: false };
 }
 
 /** O que a D-API devolve em `GET /api/v1/sessions/{id}`, na parte que interessa. */
