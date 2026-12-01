@@ -5,18 +5,18 @@ import { requireAdmin, requireSession } from "@/lib/auth/guard";
 import { registrarAcesso } from "@/lib/auth/auditoria";
 import { ACAO_INSTANCIA_CRIADA } from "@/lib/agent/estado";
 import { normalizeBaseUrl, conexaoDaInstancia } from "@/lib/whatsapp/config";
-import type { ZapiInstancia } from "@/lib/domain/types";
+import type { DapiInstancia } from "@/lib/domain/types";
 
 export const dynamic = "force-dynamic";
 
 /**
  * A instância como ela desce para o navegador: SEM o token.
  *
- * O token da Z-API dá poder de enviar mensagem pelo WhatsApp da empresa. Ele sobe no
+ * O token da D-API dá poder de enviar mensagem pelo WhatsApp da empresa. Ele sobe no
  * formulário e nunca mais volta — a tela mostra "configurado" e um campo em branco para
  * substituir, do mesmo jeito que a tela de integrações já fazia.
  */
-function paraOPainel(i: ZapiInstancia, conectada: boolean | null, ultimaMensagem: string | null = null) {
+function paraOPainel(i: DapiInstancia, conectada: boolean | null, ultimaMensagem: string | null = null) {
   return {
     id: i.id,
     nome: i.nome,
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
 
   const instancias = await getRepository().listInstancias();
 
-  // A conexão real de cada instância custa uma ida à Z-API. Só é conferida quando a tela
+  // A conexão real de cada instância custa uma ida à D-API. Só é conferida quando a tela
   // pede (`?conexao=1`): a lista aparece em lugares onde ninguém quer esperar rede.
   const querConexao = req.nextUrl.searchParams.get("conexao") === "1";
   const [conexoes, ultimas] = await Promise.all([
@@ -62,8 +62,8 @@ export async function GET(req: NextRequest) {
 
 const criarSchema = z.object({
   nome: z.string().min(1, "Dê um nome a esta instância.").max(80),
-  instanceId: z.string().min(1, "Informe o Instance ID."),
-  token: z.string().min(1, "Informe o Token."),
+  instanceId: z.string().min(1, "Informe o ID da sessão."),
+  token: z.string().min(1, "Informe a API Key."),
   clientToken: z.string().optional(),
   baseUrl: z.string().optional(),
 });
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
     const bruto = err instanceof Error ? err.message : "";
     console.error("[agente/instancias:POST]", bruto);
     const msg = /duplicate|unique/i.test(bruto)
-      ? "Já existe uma instância cadastrada com esse Instance ID."
+      ? "Já existe uma instância cadastrada com esse ID de sessão."
       : "Falha ao cadastrar a instância.";
     return NextResponse.json({ error: msg }, { status: 400 });
   }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth/guard";
 import { getRepository } from "@/lib/data";
 import { rotuloDoTicket } from "@/lib/crm/agente-na-transferencia";
-import { getZapiConnected } from "@/lib/whatsapp/config";
+import { getDapiConnected } from "@/lib/whatsapp/config";
 
 export const dynamic = "force-dynamic";
 
@@ -37,15 +37,15 @@ export async function GET() {
   const dayAgo = Date.now() - 24 * 3600_000;
   const unseen = transfers.filter((t) => new Date(t.createdAt).getTime() >= dayAgo).length;
 
-  // Status real do WhatsApp via Z-API (provedor ativo), não da Meta Cloud API.
-  const connected = await getZapiConnected();
+  // Status real do WhatsApp via D-API (provedor ativo), não da Meta Cloud API.
+  const connected = await getDapiConnected();
 
   return NextResponse.json({
     transfers,
     unseen,
     whatsapp: {
       connected,
-      provider: connected ? "Z-API" : null,
+      provider: connected ? "D-API" : null,
     },
   });
 }

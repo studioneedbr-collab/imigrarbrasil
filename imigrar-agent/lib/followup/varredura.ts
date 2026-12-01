@@ -3,7 +3,7 @@
 // Ele não decide nada. Toda a regra vive em lib/followup/regras.ts, pura e testada; aqui é
 // a parte suja: ler o banco, mandar o WhatsApp, gravar o que aconteceu. A separação é o
 // que permite testar "caso com prazo processual nunca entra em follow-up automático" sem
-// subir banco, sem relógio falso e sem mock de Z-API.
+// subir banco, sem relógio falso e sem mock de D-API.
 //
 // O QUE ACONTECE COM CADA DECISÃO:
 //

@@ -1,6 +1,6 @@
 // QUANDO O SISTEMA PODE FALAR PRIMEIRO — a decisão inteira, pura e testável.
 //
-// Este arquivo não manda mensagem, não lê banco e não sabe o que é a Z-API. Ele responde
+// Este arquivo não manda mensagem, não lê banco e não sabe o que é a D-API. Ele responde
 // uma pergunta e só ela: dado o estado deste caso e o relógio, o que acontece agora?
 //
 // Vive isolado porque é a regra mais cara de errar do sistema. Um escritório opera com UM

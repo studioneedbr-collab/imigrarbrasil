@@ -23,7 +23,7 @@ describe("a tela de integrações", () => {
   });
 
   it("mostra DeepSeek e OpenAI, com os dois papéis da OpenAI separados", () => {
-    // A tela pedia WhatsApp e Z-API e não mostrava provedor de LLM nenhum — enquanto os
+    // A tela pedia WhatsApp e D-API e não mostrava provedor de LLM nenhum — enquanto os
     // dois rodavam em produção. Transcrição e embedding aparecem separados porque são
     // duas perguntas diferentes de quem opera, ainda que a conta seja a mesma.
     return import("@/lib/integracoes/provedores").then(async ({ lerProvedores }) => {

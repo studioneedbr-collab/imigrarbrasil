@@ -263,12 +263,29 @@ se a pessoa religa agora ou vai procurar quem desligou.
 ## 7. Como o agente funciona
 
 ```
-WhatsApp da pessoa → Z-API → POST /api/webhook/whatsapp
+WhatsApp da pessoa → D-API → POST /api/webhook/whatsapp
   → grava a mensagem (SEMPRE, antes de qualquer decisão)
   → decidirAtendimento (os três níveis de ativação — ver §8)
   → respondToConversation → runAgent (o modelo escolhido em Integrações conduz, chamando as tools)
-  → resposta pela Z-API, pela MESMA instância por onde a mensagem entrou
+  → resposta pela D-API, pela MESMA instância por onde a mensagem entrou
 ```
+
+> **O gateway de WhatsApp é a D-API desde 01/12/2026** (d-api.cloud, sessão
+> `imigrarbrasil`, número +55 11 91985-4664). A Z-API saiu do código. O que mudou:
+>
+> - envio, status e reconexão falam com `https://api.d-api.cloud/api/v1/...`, com a API Key
+>   no header `Authorization` ([config.ts](imigrar-agent/lib/whatsapp/config.ts),
+>   [send.ts](imigrar-agent/lib/whatsapp/send.ts));
+> - o que a D-API manda ao webhook é traduzido num arquivo só,
+>   [webhook-dapi.ts](imigrar-agent/lib/whatsapp/webhook-dapi.ts). Só `messages.received`
+>   vira atendimento;
+> - a prova do webhook é só o `?token=` da URL — a D-API não manda header de segredo;
+> - as opções de resposta rápida saem como lista numerada em texto, sem botão;
+> - a tabela continua se chamando `zapi_instancias`: `instance_id` guarda o ID da sessão
+>   e `token` guarda a API Key. As variáveis são `DAPI_SESSION_ID` e `DAPI_API_KEY`.
+>
+> As seções mais antigas deste documento falam em Z-API porque contam o que aconteceu na
+> época; leia "D-API" onde descrevem o funcionamento de hoje.
 
 **Tools** (`lib/agent/tools.ts`): `registrar_dados_lead`, `transferir_para_humano`,
 `buscar_material_oficial`, `agendar_followup`, `enviar_opcoes`.
@@ -903,7 +920,7 @@ decisão que está no `transfer-gate`.
 ## 12. Stack e estrutura
 
 **Next.js 14** (App Router, TS, Tailwind) · **Supabase** (Postgres + pgvector) ·
-**Vitest** · **DeepSeek** (LLM) · **Z-API** (WhatsApp) · **OpenAI** (embeddings do RAG e
+**Vitest** · **DeepSeek** (LLM) · **D-API** (WhatsApp) · **OpenAI** (embeddings do RAG e
 transcrição de áudio) · deploy na **Vercel**.
 
 ```

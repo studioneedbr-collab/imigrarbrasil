@@ -2,7 +2,7 @@
 import type { TipoConteudoSite, RegistroSite, EventoSite } from "@/lib/site/conteudo";
 import type { Repository } from "@/lib/data/repository";
 import { conversasSemResposta } from "@/lib/operacao/sem-resposta";
-import type { Conversation, Message, MessageMedia, DocumentItem, MediaKind, Lead, Followup, FollowupStatus, Cliente, FlowStateId, TransferTicket, User, Classificacao, Reclassificacao, AccessLogEntry, EventoOperacao, TipoEventoOperacao, Lembrete, ZapiInstancia, RascunhoAgente, RascunhoStatus, AmbienteInstancia, ModoDesligado, ChamadaLlm, FunilCrm, EtapaCrm, ToqueDeFollowup,
+import type { Conversation, Message, MessageMedia, DocumentItem, MediaKind, Lead, Followup, FollowupStatus, Cliente, FlowStateId, TransferTicket, User, Classificacao, Reclassificacao, AccessLogEntry, EventoOperacao, TipoEventoOperacao, Lembrete, DapiInstancia, RascunhoAgente, RascunhoStatus, AmbienteInstancia, ModoDesligado, ChamadaLlm, FunilCrm, EtapaCrm, ToqueDeFollowup,
   MotivoDesfecho, TipoDeMotivo,
 } from "@/lib/domain/types";
 import type { ModeloFollowup } from "@/lib/followup/modelos";
@@ -42,7 +42,7 @@ const mapConversation = (r: DbConversation): Conversation => ({
   aguardandoHumanoDesde: (r as unknown as Record<string, any>).aguardando_humano_desde ?? null,
 });
 
-const mapInstancia = (r: Record<string, any>): ZapiInstancia => ({
+const mapInstancia = (r: Record<string, any>): DapiInstancia => ({
   id: r.id, nome: r.nome, ambiente: r.ambiente as AmbienteInstancia,
   instanceId: r.instance_id, token: r.token, clientToken: r.client_token ?? null,
   baseUrl: r.base_url, ativo: Boolean(r.ativo),
@@ -1375,7 +1375,7 @@ export class SupabaseRepository implements Repository {
     const { data, error } = await this.db.from("zapi_instancias").insert({
       nome: dados.nome, instance_id: dados.instanceId, token: dados.token,
       client_token: dados.clientToken ?? null,
-      base_url: dados.baseUrl || "https://api.z-api.io",
+      base_url: dados.baseUrl || "https://api.d-api.cloud",
     }).select("*").single();
     if (error) throw error;
     return mapInstancia(data as Record<string, any>);

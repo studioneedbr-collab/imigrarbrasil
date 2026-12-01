@@ -1,6 +1,6 @@
 // OS PROVEDORES DE IA, DO JEITO QUE A TELA PRECISA VER.
 //
-// A tela de Integrações pedia WhatsApp e Z-API e não mostrava os provedores de LLM — que
+// A tela de Integrações pedia WhatsApp e D-API e não mostrava os provedores de LLM — que
 // já estavam conectados e respondendo. O resultado é que a pergunta "a OpenAI está sendo
 // usada?" não tinha onde ser respondida, e a resposta importa: uma credencial configurada
 // que não recebe chamada nenhuma quase sempre quer dizer que o roteamento não está

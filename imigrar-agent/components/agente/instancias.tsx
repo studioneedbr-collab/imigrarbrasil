@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Card, SectionTitle, Icon, fmtDate } from "@/components/dashboard/ui";
 
 /**
- * NÍVEL 2 — AS INSTÂNCIAS DA Z-API.
+ * NÍVEL 2 — AS INSTÂNCIAS DA D-API.
  *
  * Cada linha é um número de WhatsApp com ambiente e ativação próprios. O que esta tela
  * tem de fazer, acima de tudo, é impedir três acidentes:
@@ -131,7 +131,7 @@ export default function Instancias() {
         return;
       }
       // O texto vem do servidor porque ele diz o que este botão NÃO resolve: aparelho
-      // desvinculado só volta com alguém lendo o QR Code no painel da Z-API.
+      // desvinculado só volta com alguém pareando de novo no painel da D-API.
       setAviso(data.detalhe ?? "Pedido de reconexão enviado.");
       await carregar();
     } finally {
@@ -379,22 +379,14 @@ export default function Instancias() {
               <input
                 value={nova.instanceId}
                 onChange={(e) => setNova({ ...nova, instanceId: e.target.value })}
-                placeholder="Instance ID"
+                placeholder="ID da sessão na D-API"
                 className={inputClass}
               />
               <input
                 type="password"
                 value={nova.token}
                 onChange={(e) => setNova({ ...nova, token: e.target.value })}
-                placeholder="Token"
-                autoComplete="off"
-                className={inputClass}
-              />
-              <input
-                type="password"
-                value={nova.clientToken}
-                onChange={(e) => setNova({ ...nova, clientToken: e.target.value })}
-                placeholder="Client-Token (opcional)"
+                placeholder="API Key da sessão"
                 autoComplete="off"
                 className={inputClass}
               />

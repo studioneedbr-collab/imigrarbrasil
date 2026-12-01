@@ -84,7 +84,7 @@ describe("a transcrição merece confiança?", () => {
 /**
  * ÁUDIO ENCAMINHADO CHEGA COMO DOCUMENTO.
  *
- * A Z-API entrega o áudio gravado na hora pelos campos `audio`/`ptt`, com mime. O mesmo
+ * A D-API entrega o áudio gravado na hora pelos campos `audio`/`ptt`, com mime. O mesmo
  * arquivo ENCAMINHADO chega pelo campo `document`, e às vezes sem mime nenhum. Sem a
  * extensão mapeada, ele virava "documento": nunca passava por transcrição, e o que a
  * pessoa disse virava "arquivo recebido" que ninguém lia.

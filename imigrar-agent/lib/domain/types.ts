@@ -78,7 +78,7 @@ export interface Conversation {
   // português, e o atendente humano que abre o painel e precisa saber em que língua
   // responder antes de escrever.
   idioma?: string | null;
-  // ONDE ESTA CONVERSA ACONTECEU. Gravado na criação, a partir da instância Z-API que
+  // ONDE ESTA CONVERSA ACONTECEU. Gravado na criação, a partir da instância D-API que
   // recebeu a mensagem, e nunca reescrito depois: se a instância for promovida de teste
   // a produção amanhã, o que já aconteceu continua tendo acontecido em teste.
   instanciaId?: string | null;
@@ -581,7 +581,7 @@ export type TipoEventoOperacao =
   // pessoa ("sua entrada está regular"). O corte salva aquela mensagem; o registro é o
   // que permite descobrir que o PROMPT está deixando isso passar com frequência.
   | "parecer_barrado"
-  // A resposta foi gerada e gravada, e a Z-API recusou o envio. No painel a conversa
+  // A resposta foi gerada e gravada, e a D-API recusou o envio. No painel a conversa
   // parece respondida; no WhatsApp do cliente, não chegou nada.
   | "envio_falhou"
   // A resposta perguntava de novo algo que a ficha já tinha (nome, nacionalidade, onde
@@ -745,7 +745,7 @@ export interface Lembrete {
 // geral existe justamente para o dia em que nada disso está sendo suficiente.
 //
 //   NÍVEL 1  chave geral      — vale para tudo, sempre visível, desligar exige motivo
-//   NÍVEL 2  instância Z-API  — ambiente próprio (teste/produção) e ativação própria
+//   NÍVEL 2  instância D-API  — ambiente próprio (teste/produção) e ativação própria
 //   NÍVEL 3  conversa         — um humano assumiu; ver `assumedBy` em Conversation
 //
 // E o que mais importa não é o botão: é o COMPORTAMENTO COM O AGENTE DESLIGADO.
@@ -772,8 +772,8 @@ export type AmbienteInstancia = "teste" | "producao";
  */
 export type ModoDesligado = "silencio" | "resposta_fixa" | "sombra";
 
-/** Uma instância da Z-API: credenciais, ambiente e ativação próprios. */
-export interface ZapiInstancia {
+/** Uma instância da D-API: credenciais, ambiente e ativação próprios. */
+export interface DapiInstancia {
   id: string;
   nome: string;
   ambiente: AmbienteInstancia;

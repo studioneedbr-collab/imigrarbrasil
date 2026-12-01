@@ -105,7 +105,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   } catch (err) {
     console.error("[rascunhos:enviar]", err instanceof Error ? err.message : err);
     return NextResponse.json(
-      { error: "O rascunho foi marcado como enviado, mas a Z-API recusou o envio. Confira a conexão e reenvie à mão." },
+      { error: "O rascunho foi marcado como enviado, mas a D-API recusou o envio. Confira a conexão e reenvie à mão." },
       { status: 502 },
     );
   }

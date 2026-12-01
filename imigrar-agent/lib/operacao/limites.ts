@@ -25,7 +25,7 @@ export const HORAS_SEM_MENSAGEM_ALARME = 3;
  *
  * Dez minutos porque a Ana responde em segundos: passou de dez, não é demora — é
  * mensagem que entrou e não saiu resposta (exceção no meio do webhook, envio recusado
- * pela Z-API, agente que devolveu vazio). O limite é curto de propósito, porque o que
+ * pela D-API, agente que devolveu vazio). O limite é curto de propósito, porque o que
  * está sendo medido não é lentidão, é ausência.
  *
  * Conversas com atendimento humano assumido ficam de fora da conta — ver

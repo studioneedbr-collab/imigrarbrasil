@@ -10,7 +10,7 @@
 // caminho daqui descarta a mensagem — ela já foi gravada antes desta função ser
 // chamada. O que se decide aqui é só o que VOLTA para o cliente.
 
-import type { AmbienteInstancia, ChaveGeral, ModoDesligado, ZapiInstancia } from "@/lib/domain/types";
+import type { AmbienteInstancia, ChaveGeral, ModoDesligado, DapiInstancia } from "@/lib/domain/types";
 import { proximoAtendimento } from "@/lib/agent/expediente";
 
 /**
@@ -41,7 +41,7 @@ export interface DecisaoDeAtendimento {
 
 /** A instância, do jeito que a decisão precisa lê-la. */
 export type InstanciaParaDecisao = Pick<
-  ZapiInstancia,
+  DapiInstancia,
   "nome" | "ambiente" | "ativo" | "modoDesligado" | "respostaFixa"
 >;
 
@@ -132,7 +132,7 @@ export function decidirAtendimento(ctx: ContextoDeAtendimento): DecisaoDeAtendim
     return {
       acao: "sombra",
       nivel: "instancia",
-      motivo: "Mensagem recebida por uma instância Z-API que não está cadastrada no painel.",
+      motivo: "Mensagem recebida por uma instância D-API que não está cadastrada no painel.",
       aguardaHumano: true,
     };
   }

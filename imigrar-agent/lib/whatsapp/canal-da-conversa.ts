@@ -10,13 +10,13 @@
 import type { Conversation } from "@/lib/domain/types";
 import type { Repository } from "@/lib/data/repository";
 import { resolverInstancia } from "@/lib/agent/estado";
-import { configDaInstancia, type ZapiResolvedConfig } from "@/lib/whatsapp/config";
+import { configDaInstancia, type DapiResolvedConfig } from "@/lib/whatsapp/config";
 
 /** `undefined` cai na config única — a resposta certa para quem tem uma instância só. */
 export async function canalDaConversa(
   repo: Repository,
   conv: Pick<Conversation, "instanciaId">,
-): Promise<ZapiResolvedConfig | undefined> {
+): Promise<DapiResolvedConfig | undefined> {
   const instancia =
     (conv.instanciaId ? await repo.getInstancia(conv.instanciaId).catch(() => null) : null) ??
     (await resolverInstancia(null).catch(() => null));

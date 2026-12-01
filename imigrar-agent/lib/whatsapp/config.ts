@@ -1,72 +1,118 @@
 import { env } from "@/lib/env";
 import { getRepository } from "@/lib/data";
-import type { ZapiInstancia } from "@/lib/domain/types";
+import type { DapiInstancia } from "@/lib/domain/types";
 
-export interface ZapiResolvedConfig {
+// A D-API (d-api.cloud) é o gateway de WhatsApp desta operação.
+//
+// OS NOMES DOS CAMPOS vêm de antes dela e ficaram, porque são colunas do banco
+// (tabela `zapi_instancias`) e renomear coluna em produção não compra nada:
+//
+//   instanceId  = o ID DA SESSÃO na D-API (ex.: "imigrarbrasil")
+//   token       = a API KEY da sessão — vai no header `Authorization`, sem "Bearer"
+//   clientToken = não é usado pela D-API; a coluna continua existindo e é ignorada
+//
+// Toda chamada é `{baseUrl}/api/v1/...` com o `sessionId` no corpo ou no caminho.
+
+export interface DapiResolvedConfig {
+  /** O ID da sessão na D-API. */
   instanceId: string;
+  /** A API Key da sessão. */
   token: string;
+  /** Sem uso na D-API. Fica para não quebrar quem lê a linha do banco. */
   clientToken: string;
   baseUrl: string;
   configured: boolean;
 }
 
-type StoredZapi = { instanceId?: string; token?: string; clientToken?: string; baseUrl?: string };
+type StoredDapi = { instanceId?: string; token?: string; baseUrl?: string };
 
-const DEFAULT_BASE_URL = "https://api.z-api.io";
+export const DAPI_BASE_URL = "https://api.d-api.cloud";
 
 /**
  * Normaliza a Base URL para SÓ a origem (protocolo + host). É comum colar aqui a URL
- * completa do endpoint (`.../instances/ID/token/TK/send-text`) — o código monta o
- * caminho sozinho, então qualquer path colado quebraria tudo (NOT_FOUND). Aqui a gente
- * descarta o path e fica só com `https://api.z-api.io`.
+ * completa do endpoint — o código monta o caminho sozinho, então qualquer path colado
+ * quebraria tudo.
+ *
+ * ENDEREÇO DA Z-API VIRA O DA D-API. As instâncias cadastradas antes da troca têm
+ * `https://api.z-api.io` gravado no banco; sem isto, a credencial nova seria enviada
+ * para o provedor antigo.
  */
-export function normalizeBaseUrl(raw?: string): string {
-  if (!raw || !raw.trim()) return DEFAULT_BASE_URL;
+export function normalizeBaseUrl(raw?: string | null): string {
+  if (!raw || !raw.trim()) return DAPI_BASE_URL;
   try {
     const u = new URL(raw.trim());
+    if (/(^|\.)z-api\.io$/i.test(u.hostname)) return DAPI_BASE_URL;
     return `${u.protocol}//${u.host}`;
   } catch {
-    return DEFAULT_BASE_URL;
+    return DAPI_BASE_URL;
   }
 }
 
+/** Os headers de toda chamada à D-API: a API Key crua em `Authorization`. */
+export function dapiHeaders(cfg: Pick<DapiResolvedConfig, "token">): Record<string, string> {
+  return { Authorization: cfg.token, "Content-Type": "application/json" };
+}
+
 /**
- * Fonte ÚNICA das credenciais Z-API. Prioridade: o que foi salvo no painel
- * (Integrações → banco via getConfig "zapi"), com as variáveis de ambiente como
- * fallback/bootstrap. Assim o painel passa a controlar o envio de verdade — antes
- * o painel gravava no banco mas o envio só lia do ENV, então "salvar" não tinha efeito.
+ * Fonte ÚNICA das credenciais da D-API quando não há instância cadastrada. Prioridade: o
+ * que foi salvo no painel (Integrações → banco via getConfig "dapi"), com as variáveis de
+ * ambiente como fallback/bootstrap.
  */
-export async function getZapiConfig(): Promise<ZapiResolvedConfig> {
-  let stored: StoredZapi = {};
+export async function getDapiConfig(): Promise<DapiResolvedConfig> {
+  let stored: StoredDapi = {};
   try {
-    stored = (await getRepository().getConfig<StoredZapi>("zapi")) ?? {};
+    stored = (await getRepository().getConfig<StoredDapi>("dapi")) ?? {};
   } catch {
     // Banco indisponível — segue só com o ENV.
   }
-  const instanceId = stored.instanceId || env.zapiInstanceId;
-  const token = stored.token || env.zapiToken;
-  const clientToken = stored.clientToken || env.zapiClientToken;
+  const instanceId = stored.instanceId || env.dapiSessionId;
+  const token = stored.token || env.dapiApiKey;
   const baseUrl = normalizeBaseUrl(stored.baseUrl);
-  return { instanceId, token, clientToken, baseUrl, configured: Boolean(instanceId && token) };
+  return { instanceId, token, clientToken: "", baseUrl, configured: Boolean(instanceId && token) };
+}
+
+/** O que a D-API devolve em `GET /api/v1/sessions/{id}`, na parte que interessa. */
+interface SessaoDapi {
+  session?: { status?: string; phoneNumber?: string | null; authData?: { phone?: string | null } | null };
+  error?: string;
+  message?: string;
+}
+
+export interface EstadoDaSessao {
+  conectada: boolean;
+  /** O número pareado, em dígitos. */
+  telefone?: string;
+  /** O que a D-API respondeu quando não está conectada. */
+  erro?: string;
 }
 
 /**
- * Conexão REAL do WhatsApp na Z-API (WhatsApp pareado?), para o indicador da barra de
- * topo. A Z-API responde `connected:true` mesmo trazendo `error:"You are already
- * connected."` — por isso o `connected` manda. Falha de rede → false (não trava a UI).
+ * O ESTADO REAL DE UMA SESSÃO NA D-API. Uma chamada só traz as duas respostas que o
+ * painel precisa: está pareada, e em qual número. Falha de rede → desconectada (não
+ * trava a tela).
  */
-export async function getZapiConnected(): Promise<boolean> {
-  const cfg = await getZapiConfig();
-  if (!cfg.configured) return false;
+export async function estadoDaSessao(cfg: DapiResolvedConfig): Promise<EstadoDaSessao> {
+  if (!cfg.configured) return { conectada: false };
+  const res = await fetch(`${cfg.baseUrl}/api/v1/sessions/${encodeURIComponent(cfg.instanceId)}`, {
+    headers: dapiHeaders(cfg),
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  });
+  const data = (await res.json().catch(() => ({}))) as SessaoDapi;
+  const conectada = res.ok && data.session?.status === "connected";
+  const telefone = data.session?.phoneNumber || data.session?.authData?.phone || undefined;
+  if (conectada) return { conectada, telefone };
+  const erro =
+    data.error ??
+    data.message ??
+    (res.ok ? `A sessão está "${data.session?.status ?? "sem status"}" na D-API.` : `A D-API respondeu ${res.status}.`);
+  return { conectada: false, telefone, erro };
+}
+
+/** Conexão REAL do WhatsApp (pareado?), para o indicador da barra de topo. */
+export async function getDapiConnected(): Promise<boolean> {
   try {
-    const headers: Record<string, string> = {};
-    if (cfg.clientToken) headers["Client-Token"] = cfg.clientToken;
-    const res = await fetch(`${cfg.baseUrl}/instances/${cfg.instanceId}/token/${cfg.token}/status`, {
-      headers,
-      cache: "no-store",
-    });
-    const data = (await res.json().catch(() => ({}))) as { connected?: boolean };
-    return Boolean(data.connected);
+    return (await estadoDaSessao(await getDapiConfig())).conectada;
   } catch {
     return false;
   }
@@ -75,67 +121,58 @@ export async function getZapiConnected(): Promise<boolean> {
 /**
  * As credenciais de UMA instância, no formato que o envio espera.
  *
- * Com mais de uma instância cadastrada, `getZapiConfig()` deixa de ser a resposta certa
+ * Com mais de uma instância cadastrada, `getDapiConfig()` deixa de ser a resposta certa
  * para "por onde eu mando": a resposta é a instância por onde a mensagem CHEGOU. Quem
  * responde por outro canal manda a mensagem do cliente de produção pelo número de teste.
  */
-export function configDaInstancia(inst: ZapiInstancia): ZapiResolvedConfig {
+export function configDaInstancia(inst: DapiInstancia): DapiResolvedConfig {
   return {
     instanceId: inst.instanceId,
     token: inst.token,
-    clientToken: inst.clientToken ?? "",
+    clientToken: "",
     baseUrl: normalizeBaseUrl(inst.baseUrl),
     configured: Boolean(inst.instanceId && inst.token),
   };
 }
 
-/** Conexão real de UMA instância — o mesmo `/status` da Z-API, por credencial. */
 /**
- * PEDIR À Z-API QUE RECONECTE ESTA INSTÂNCIA.
+ * PEDIR À D-API QUE RECONECTE ESTA INSTÂNCIA.
  *
- * O que isto faz de verdade é reiniciar a sessão do lado da Z-API. Resolve o caso comum
- * — sessão travada, instância que perdeu o socket — e NÃO resolve o outro: se o aparelho
- * foi desvinculado, ninguém reconecta por API, alguém precisa ler o QR Code no painel da
- * Z-API. A tela diz as duas coisas, porque prometer religar e não religar é pior do que
- * não ter o botão.
+ * O que isto faz de verdade é reiniciar a sessão do lado da D-API (o mesmo "Reiniciar
+ * instância" do painel dela), sem perder o pareamento. Resolve o caso comum — sessão
+ * travada — e NÃO resolve o outro: se o aparelho foi desvinculado, ninguém reconecta por
+ * API, alguém precisa parear de novo no painel da D-API. A tela diz as duas coisas,
+ * porque prometer religar e não religar é pior do que não ter o botão.
  */
 export async function reconectarInstancia(
-  inst: ZapiInstancia,
+  inst: DapiInstancia,
 ): Promise<{ ok: boolean; detalhe: string }> {
   const cfg = configDaInstancia(inst);
   if (!cfg.configured) return { ok: false, detalhe: "Instância sem credencial configurada." };
   try {
-    const headers: Record<string, string> = {};
-    if (cfg.clientToken) headers["Client-Token"] = cfg.clientToken;
-    const res = await fetch(`${cfg.baseUrl}/instances/${cfg.instanceId}/token/${cfg.token}/restart`, {
-      headers, cache: "no-store",
+    const res = await fetch(`${cfg.baseUrl}/api/v1/sessions/${encodeURIComponent(cfg.instanceId)}/connect`, {
+      headers: dapiHeaders(cfg),
+      cache: "no-store",
     });
-    const data = (await res.json().catch(() => ({}))) as { value?: boolean; error?: string; message?: string };
+    const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
     if (!res.ok) {
-      return { ok: false, detalhe: data.error ?? data.message ?? `A Z-API respondeu ${res.status}.` };
+      return { ok: false, detalhe: data.error ?? data.message ?? `A D-API respondeu ${res.status}.` };
     }
     return {
       ok: true,
       detalhe:
-        "Pedido de reconexão enviado. Se em um minuto continuar desconectada, o aparelho foi desvinculado — é preciso ler o QR Code no painel da Z-API.",
+        "Pedido de reconexão enviado. Se em um minuto continuar desconectada, o aparelho foi desvinculado — é preciso parear de novo no painel da D-API.",
     };
   } catch (err) {
     console.error("[whatsapp/reconectar]", err instanceof Error ? err.message : err);
-    return { ok: false, detalhe: "Não foi possível falar com a Z-API." };
+    return { ok: false, detalhe: "Não foi possível falar com a D-API." };
   }
 }
 
-export async function conexaoDaInstancia(inst: ZapiInstancia): Promise<boolean> {
-  const cfg = configDaInstancia(inst);
-  if (!cfg.configured) return false;
+/** Conexão real de UMA instância — a mesma consulta de sessão, por credencial. */
+export async function conexaoDaInstancia(inst: DapiInstancia): Promise<boolean> {
   try {
-    const headers: Record<string, string> = {};
-    if (cfg.clientToken) headers["Client-Token"] = cfg.clientToken;
-    const res = await fetch(`${cfg.baseUrl}/instances/${cfg.instanceId}/token/${cfg.token}/status`, {
-      headers, cache: "no-store",
-    });
-    const data = (await res.json().catch(() => ({}))) as { connected?: boolean };
-    return Boolean(data.connected);
+    return (await estadoDaSessao(configDaInstancia(inst))).conectada;
   } catch {
     return false;
   }

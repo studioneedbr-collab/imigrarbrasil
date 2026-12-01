@@ -65,14 +65,14 @@ describe("documentos recebidos", () => {
   it("guarda a mídia e o conteúdo lido junto da mensagem", async () => {
     const c = await repo.getOrCreateConversation("sim:f", "Fábio");
     await repo.addMessage(c.id, "user", "📎 Arquivo recebido: ponto.jpg", "wam1", {
-      url: "https://midia.z-api.io/ponto.jpg",
+      url: "https://media.d-api.cloud/ponto.jpg",
       kind: "image",
       name: "ponto.jpg",
       text: "Registro de ponto de Ronaldo, volta do almoço.",
     });
 
     const [m] = await repo.listMessages(c.id);
-    expect(m.mediaUrl).toBe("https://midia.z-api.io/ponto.jpg");
+    expect(m.mediaUrl).toBe("https://media.d-api.cloud/ponto.jpg");
     expect(m.mediaType).toBe("image");
     expect(m.mediaText).toContain("Ronaldo");
   });
@@ -81,7 +81,7 @@ describe("documentos recebidos", () => {
     const c = await repo.getOrCreateConversation("sim:g", "Gabi");
     await repo.addMessage(c.id, "user", "bom dia");
     await repo.addMessage(c.id, "user", "📎 Arquivo recebido: cv.pdf", "wam2", {
-      url: "https://midia.z-api.io/cv.pdf",
+      url: "https://media.d-api.cloud/cv.pdf",
       kind: "document",
       name: "cv.pdf",
     });

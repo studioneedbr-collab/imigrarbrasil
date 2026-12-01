@@ -51,7 +51,7 @@ DeepSeek roda o engine determinístico. Confirme em <http://localhost:3000/api/h
 
 ```json
 {"ok":true,"repo":"memory","persistent":false,"agent":"engine",
- "integrations":{"supabase":false,"zapi":false,"deepseek":false}}
+ "integrations":{"supabase":false,"dapi":false,"deepseek":false}}
 ```
 
 **Primeiro acesso:** abra <http://localhost:3000/setup> e crie o administrador
@@ -79,7 +79,7 @@ não existe mais, porque mapa que mente é pior do que mapa nenhum.
 
 | fase | estado |
 |---|---|
-| 1 — duplicação e setup | código pronto; falta **criar as contas**: instância Z-API dedicada, projeto Supabase, chave DeepSeek, deploy e domínio → [docs/COLOCAR-NO-AR.md](imigrar-agent/docs/COLOCAR-NO-AR.md) |
+| 1 — duplicação e setup | código pronto; falta **criar as contas**: sessão D-API dedicada, projeto Supabase, chave DeepSeek, deploy e domínio → [docs/COLOCAR-NO-AR.md](imigrar-agent/docs/COLOCAR-NO-AR.md) |
 | 2 — base de conhecimento | pipeline pronto e **busca ligada ao agente** (`lib/agent/rag.ts`); falta rodar `embed_upsert.py` contra o Supabase real |
 | 3 — camada multi-idioma | **aplicada** — regra de idioma no prompt, detecção persistida no contato (`conversations.idioma`) e transcrição de áudio (`lib/agent/audio.ts`) |
 | 4 — prompt e calibragem | **aplicado** — persona, escopo, limite jurídico, gatilhos de transbordo e guardrails no código (`lib/agent/knowledge.ts` e `training.ts`) |
@@ -150,5 +150,5 @@ das decisões está em [imigrar-agent/IDENTIDADE.md](imigrar-agent/IDENTIDADE.md
 ## O que NÃO fazer
 
 Não reaproveite as credenciais do agente que originou este código no `.env.local` daqui. A
-instância Z-API é dedicada por cliente — herdar a de outra operação faz este agente
+sessão da D-API é dedicada por cliente — herdar a de outra operação faz este agente
 responder pelo WhatsApp dela.

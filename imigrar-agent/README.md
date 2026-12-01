@@ -7,7 +7,7 @@ análise — nessa ordem, e nunca fora dela.
 
 - **Stack:** Next.js 14 (App Router, TS, Tailwind) · Supabase (Postgres) · Vitest
 - **Painel:** uma **fila de prazos** — ver [O painel](#o-painel-uma-fila-de-prazos-não-um-funil)
-- **LLM:** ChatGPT (OpenAI) ou DeepSeek — a escolha é feita em Integrações, e o outro fica de reserva (`lib/agent/llm.ts`) · **WhatsApp:** Z-API · **E-mail:** Brevo
+- **LLM:** ChatGPT (OpenAI) ou DeepSeek — a escolha é feita em Integrações, e o outro fica de reserva (`lib/agent/llm.ts`) · **WhatsApp:** D-API (d-api.cloud) · **E-mail:** Brevo
 
 Identidade visual, paleta e a faixa MRZ: [IDENTIDADE.md](IDENTIDADE.md). Como colocar no
 ar: [docs/COLOCAR-NO-AR.md](docs/COLOCAR-NO-AR.md).
@@ -16,9 +16,9 @@ ar: [docs/COLOCAR-NO-AR.md](docs/COLOCAR-NO-AR.md).
 
 ## Como funciona
 
-**Fluxo:** WhatsApp da pessoa → Z-API → `POST /api/webhook/whatsapp` →
+**Fluxo:** WhatsApp da pessoa → D-API → `POST /api/webhook/whatsapp` →
 `respondToConversation` → `runAgent` (o modelo escolhido conduz, chamando as tools) → resposta pela
-Z-API.
+D-API.
 
 **Tools da Ana** (`lib/agent/tools.ts`): `registrar_dados_lead`,
 `transferir_para_humano`, `buscar_material_oficial`, `agendar_followup`, `enviar_opcoes`.
@@ -136,7 +136,7 @@ banco; o app não as lê mais.
   `httpOnly`/`secure`/`sameSite=strict`; JWT HS256 com algoritmo travado; `AUTH_SECRET`
   fail-closed em produção.
 - Middleware fail-closed em todo `/api/*` (allowlist exata em `lib/auth/public-paths.ts`).
-- **Webhook** exige token (`?token=<WEBHOOK_VERIFY_TOKEN>` na URL da Z-API, ou Client-Token).
+- **Webhook** exige token (`?token=<WEBHOOK_VERIFY_TOKEN>` na URL configurada na D-API).
 - Cron (`/api/cron/*`) fail-closed em produção + comparação timing-safe.
 - Scoping por setor no servidor (usuário restrito não lê contatos de outros setores).
 - SQL 100% parametrizado (supabase-js), headers/CSP/HSTS em `next.config.mjs`.
@@ -177,5 +177,5 @@ npx tsc --noEmit   # typecheck
 Sobe **sem credencial nenhuma**: sem Supabase usa repositório em memória, sem DeepSeek roda
 o caminho determinístico. Confira em `/api/health`.
 
-**Deploy:** Vercel. Env vars (Supabase, DeepSeek, Z-API, Brevo, `AUTH_SECRET`,
+**Deploy:** Vercel. Env vars (Supabase, DeepSeek, D-API, Brevo, `AUTH_SECRET`,
 `WEBHOOK_VERIFY_TOKEN`, `CRON_SECRET`) ficam na Vercel — nunca no git.

@@ -56,7 +56,7 @@ Se a imagem estiver ilegível ou não for um documento, diga isso claramente. N�
  * O tipo deduzido pela extensão, quando o provedor não manda o mime (ou manda
  * `application/octet-stream`, que é o mesmo que não mandar).
  *
- * OS ÁUDIOS ESTÃO AQUI POR UM MOTIVO ESPECÍFICO. A Z-API entrega o áudio gravado na hora
+ * OS ÁUDIOS ESTÃO AQUI POR UM MOTIVO ESPECÍFICO. A D-API entrega o áudio gravado na hora
  * pelos campos `audio`/`ptt`, com mime, e esse caminho sempre funcionou. Mas o mesmo
  * arquivo pode chegar pelo campo `document` — é o que acontece quando alguém ENCAMINHA um
  * áudio ou anexa um arquivo de som —, e aí o mime às vezes não vem. Sem a extensão

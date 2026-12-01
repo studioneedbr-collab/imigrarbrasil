@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { useSupabase } from "@/lib/env";
 import { llmsDisponiveis } from "@/lib/agent/llm";
-import { getZapiConfig } from "@/lib/whatsapp/config";
+import { getDapiConfig } from "@/lib/whatsapp/config";
 import { ragConfigurado } from "@/lib/agent/rag";
 import { transcricaoConfigurada } from "@/lib/agent/audio";
 
@@ -11,11 +11,11 @@ export const dynamic = "force-dynamic";
 // integrações estão configuradas. Útil para saber, num clique, se a produção está
 // em modo Supabase (persistente) ou memória (dados somem entre requisições).
 export async function GET() {
-  let zapi = false;
+  let dapi = false;
   try {
-    zapi = (await getZapiConfig()).configured;
+    dapi = (await getDapiConfig()).configured;
   } catch {
-    // ignora — reporta zapi=false
+    // ignora — reporta dapi=false
   }
   const llms = await llmsDisponiveis().catch(() => []);
   // `rag` é o que decide se a Ana consegue RESPONDER sobre imigração ou se só encaminha:
@@ -33,7 +33,7 @@ export async function GET() {
     agent: llms[0]?.provedor ?? "fallback",
     integrations: {
       supabase: useSupabase,
-      zapi,
+      dapi,
       deepseek: llms.some((l) => l.provedor === "deepseek"),
       openaiChat: llms.some((l) => l.provedor === "openai"),
       rag: ragConfigurado(),

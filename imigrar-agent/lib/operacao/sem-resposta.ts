@@ -3,7 +3,7 @@
 // Não existe fila de processamento neste sistema: o webhook recebe, atende e responde no
 // mesmo request. O que existe — e some sem deixar rastro — é a mensagem que entrou, foi
 // gravada, e nunca teve resposta: exceção no meio do webhook depois do insert, envio
-// recusado pela Z-API, agente que rodou e devolveu vazio.
+// recusado pela D-API, agente que rodou e devolveu vazio.
 //
 // De fora, isso é indistinguível de tudo funcionando: a conversa está no painel, a
 // mensagem está lá, o gráfico de volume não muda. Só a pessoa do outro lado sabe que

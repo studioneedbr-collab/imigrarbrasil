@@ -4,7 +4,6 @@ import { env } from "@/lib/env";
 import { getRepository } from "@/lib/data";
 import { respondToConversation } from "@/lib/agent";
 import { sendMessage, sendDocument, sendButtons } from "@/lib/whatsapp/send";
-import { getZapiConfig } from "@/lib/whatsapp/config";
 import { sendBrevoEmailWithUrl } from "@/lib/email/brevo";
 import { conteudoPendente, esperarAnexos } from "@/lib/whatsapp/anexo-pendente";
 import { readDocument, mediaKindFor } from "@/lib/agent/vision";
@@ -15,6 +14,7 @@ import { decidirAtendimento, mensagemAgenteDesligado } from "@/lib/agent/ativaca
 import { lerChaveGeral, resolverInstancia } from "@/lib/agent/estado";
 import { configDaInstancia } from "@/lib/whatsapp/config";
 import { origemDaMensagem } from "@/lib/whatsapp/remetente";
+import { lerEventoDapi, type EventoDapi, type MensagemRecebida } from "@/lib/whatsapp/webhook-dapi";
 import { registrarRespostaDoContato } from "@/lib/followup/resposta";
 
 // Agrupamento: no WhatsApp o cliente costuma mandar a frase quebrada em várias
@@ -40,42 +40,6 @@ function escapeHtml(s: string): string {
   );
 }
 
-// Payload de webhook da Z-API (on-message-received). Campos defensivos: a Z-API
-// varia um pouco (isFromMe/fromMe, message.conversation/text.message).
-interface ZApiWebhookBody {
-  phone?: string;
-  // POR ONDE ESTA MENSAGEM ENTROU. É o campo que liga a mensagem à instância cadastrada
-  // no painel — e, por ela, ao ambiente (teste/produção) e ao estado de ativação.
-  instanceId?: string;
-  messageId?: string;
-  senderName?: string;
-  chatName?: string;
-  isFromMe?: boolean;
-  fromMe?: boolean;
-  // A mensagem "minha" saiu pela API (a agente, o painel) ou foi digitada no celular?
-  fromApi?: boolean;
-  // DE ONDE VEIO. Grupo, lista de transmissão, status e canal chegam por este mesmo
-  // webhook e NÃO são atendimento — ver lib/whatsapp/remetente.ts.
-  isGroup?: boolean;
-  isNewsletter?: boolean;
-  isStatusReply?: boolean;
-  broadcast?: boolean;
-  participantPhone?: string;
-  participantLid?: string;
-  message?: { conversation?: string };
-  text?: { message?: string };
-  // Resposta de clique em botão/lista (formatos variam conforme a Z-API).
-  buttonsResponseMessage?: { message?: string; buttonId?: string };
-  listResponseMessage?: { message?: string; title?: string };
-  buttonReply?: { message?: string };
-  // Documento/imagem recebido (currículo etc.). Campos variam conforme a Z-API.
-  document?: { documentUrl?: string; url?: string; fileName?: string; title?: string; caption?: string; mimeType?: string };
-  image?: { imageUrl?: string; url?: string; caption?: string; mimeType?: string };
-  // Áudio/PTT. A Z-API varia entre `audio` e `ptt` conforme o tipo de gravação.
-  audio?: { audioUrl?: string; url?: string; mimeType?: string; seconds?: number };
-  ptt?: { audioUrl?: string; url?: string; mimeType?: string; seconds?: number };
-}
-
 // E-mail do RH que recebe currículos/documentos encaminhados.
 //
 // SEM DEFAULT DE PROPÓSITO. Aqui havia um endereço da Shine Rio herdado da duplicação, o
@@ -84,43 +48,6 @@ interface ZApiWebhookBody {
 // RH_EMAIL para ligar o encaminhamento.
 const RH_EMAIL = env.rhEmail;
 
-// URL do documento/imagem recebido, se houver. A legenda vira o texto da mensagem.
-function incomingMediaUrl(
-  body: ZApiWebhookBody,
-): { url: string; name: string; mime: string; caption: string } | null {
-  const d = body.document;
-  if (d && (d.documentUrl || d.url)) {
-    return {
-      url: (d.documentUrl || d.url)!,
-      name: d.fileName || d.title || "documento",
-      mime: d.mimeType ?? "",
-      caption: (d.caption ?? "").trim(),
-    };
-  }
-  const img = body.image;
-  if (img && (img.imageUrl || img.url)) {
-    return {
-      url: (img.imageUrl || img.url)!,
-      name: "imagem.jpg",
-      mime: img.mimeType ?? "image/jpeg",
-      caption: (img.caption ?? "").trim(),
-    };
-  }
-  // ÁUDIO. Antes não era reconhecido aqui: a mensagem não tinha texto nem mídia, caía no
-  // early-return de "nada para tratar" e o atendimento simplesmente não acontecia para
-  // quem manda voz — que neste público é muita gente.
-  const aud = body.audio ?? body.ptt;
-  if (aud && (aud.audioUrl || aud.url)) {
-    return {
-      url: (aud.audioUrl || aud.url)!,
-      name: "audio.ogg",
-      mime: aud.mimeType ?? "audio/ogg",
-      caption: "",
-    };
-  }
-  return null;
-}
-
 // Um currículo vai pro RH; um contracheque fotografado por um cliente, não. Antes
 // TODO anexo era encaminhado por e-mail ao RH — inclusive foto de ponto de colaborador.
 function pareceCurriculo(nome: string, legenda: string, lido: string | null): boolean {
@@ -128,20 +55,7 @@ function pareceCurriculo(nome: string, legenda: string, lido: string | null): bo
   return /curr[íi]culo|curriculum|vitae|\bcv\b/i.test(alvo);
 }
 
-// Extrai o texto da mensagem OU o rótulo do botão/lista que o cliente clicou.
-function extractText(body: ZApiWebhookBody): string {
-  return (
-    body.message?.conversation ??
-    body.text?.message ??
-    body.buttonsResponseMessage?.message ??
-    body.listResponseMessage?.message ??
-    body.listResponseMessage?.title ??
-    body.buttonReply?.message ??
-    ""
-  ).trim();
-}
-
-// A Z-API NÃO usa o handshake GET da Meta, mas manter a rota GET não faz mal.
+// A D-API NÃO usa o handshake GET da Meta, mas manter a rota GET não faz mal.
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   if (!env.webhookVerifyToken) return new NextResponse("Forbidden", { status: 403 });
@@ -158,23 +72,24 @@ export async function GET(req: NextRequest) {
  * como "minha" e era descartada: o painel não sabia que uma pessoa tinha entrado, e na
  * mensagem seguinte do cliente a agente respondia por cima do atendente.
  *
- * Só conta o que a Z-API marca como NÃO enviado pela API (`fromApi === false`) — o que a
- * agente e o painel mandam volta com `fromApi: true`. Sem o campo, nada muda.
+ * A D-API já separa os dois casos: o que a agente e o painel mandam pela API chega como
+ * `messages.sent` e nem passa daqui; o que chega como `messages.received` com `fromMe`
+ * foi escrito no celular ou em outro aparelho do escritório.
  *
  * A saudação e a mensagem de ausência automáticas do WhatsApp Business também saem como
  * "não API", e segundos depois da mensagem do cliente. Uma pessoa leva mais do que isso
  * para ler e digitar: o que sai em menos de 20 segundos não assume a conversa.
  */
-async function registrarRespostaDoCelular(body: ZApiWebhookBody): Promise<void> {
-  if (body.fromApi !== false) return;
+async function registrarRespostaDoCelular(body: MensagemRecebida): Promise<void> {
+  if (!body.fromMe) return;
   if (origemDaMensagem(body) !== "individual") return;
-  const phone = (body.phone ?? "").trim();
-  const text = extractText(body);
+  const phone = body.phone;
+  const text = body.text;
   if (!phone || !text) return;
 
   const repo = getRepository();
   if (body.messageId && (await repo.hasWhatsappMessage(body.messageId))) return;
-  const conv = await repo.getOrCreateConversation(phone, body.chatName);
+  const conv = await repo.getOrCreateConversation(phone, body.nome);
   if (conv.assumedBy) return;
 
   const mensagens = await repo.listMessages(conv.id);
@@ -191,84 +106,70 @@ export async function POST(req: NextRequest) {
   // O relógio do turno começa aqui, e não quando a agente começa a pensar: a espera do
   // lote e o processamento de áudio e documento já são parte dos 60 s da função.
   const chegouEm = Date.now();
-  // Autenticação do webhook. Quando há um segredo configurado (WEBHOOK_VERIFY_TOKEN),
-  // a requisição PRECISA provar que é legítima, senão qualquer terceiro que conheça a
-  // URL poderia POSTar e fazer a conta enviar WhatsApp para números arbitrários, injetar
-  // leads/mensagens e disparar o LLM. Aceitamos a prova por:
-  //   (a) query ?token=<WEBHOOK_VERIFY_TOKEN>  — a Z-API sempre envia a URL configurada; OU
-  //   (b) header Client-Token igual ao da conta Z-API.
-  // Configure a URL do webhook na Z-API como .../api/webhook/whatsapp?token=<segredo>.
-  // O corpo é lido ANTES da conferência do Client-Token porque é ele que diz de qual
-  // instância a mensagem veio — e cada instância tem o seu token. Ler não é agir: nada
-  // do payload é usado antes de a requisição provar que é legítima.
-  let body: ZApiWebhookBody;
+  // Autenticação do webhook. A D-API não assina o que manda (não há HMAC nem header de
+  // segredo), então a prova é o token na própria URL configurada lá:
+  //   .../api/webhook/whatsapp?token=<WEBHOOK_VERIFY_TOKEN>
+  // Sem ela, qualquer terceiro que conheça a URL poderia POSTar e fazer a conta enviar
+  // WhatsApp para números arbitrários, injetar leads/mensagens e disparar o LLM.
+  //
+  // A conferência vem ANTES de ler o corpo: quem não sabe o segredo não faz o webhook
+  // interpretar nada nem consultar o banco.
+  const secret = env.webhookVerifyToken;
+
+  // SEM SEGREDO CONFIGURADO, A ROTA RECUSA — ela não fica aberta.
+  //
+  // Esta era a brecha: com `WEBHOOK_VERIFY_TOKEN` ausente a guarda era pulada e a
+  // requisição seguia. Qualquer um que soubesse a URL injetava conversa e lead na fila
+  // (inclusive com prazo correndo, que é o topo do bloco 1), queimava o saldo do modelo
+  // e, pior, fazia a resposta sair para o telefone que veio no corpo — envio para número
+  // arbitrário pelo WhatsApp da empresa, o caminho mais curto para o bloqueio que a
+  // regra de antiban existe para evitar.
+  //
+  // 503 e não 401 de propósito: isto não é requisição forjada, é instalação pela
+  // metade. Quem lê o log precisa saber qual dos dois é.
+  if (!secret) {
+    console.error(
+      "[webhook] RECUSADO: WEBHOOK_VERIFY_TOKEN não está configurado. Enquanto isso não " +
+        "for resolvido, nenhuma mensagem é processada.",
+    );
+    return new NextResponse("Webhook sem autenticação configurada", { status: 503 });
+  }
+  const qToken = req.nextUrl.searchParams.get("token") ?? "";
+  if (!qToken || !safeEqual(qToken, secret)) return new NextResponse("Unauthorized", { status: 401 });
+
+  let evento: EventoDapi;
   try {
-    body = (await req.json()) as ZApiWebhookBody;
+    evento = (await req.json()) as EventoDapi;
   } catch {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
 
-  const secret = env.webhookVerifyToken;
-  const qToken = req.nextUrl.searchParams.get("token") ?? "";
-  const incomingToken = req.headers.get("client-token") ?? "";
-  const okQuery = Boolean(secret) && qToken.length > 0 && safeEqual(qToken, secret);
-
-  // A instância só é procurada quando o token da URL NÃO bastou. Isso mantém o caminho
-  // normal (a Z-API sempre manda a URL configurada, com o token) sem nenhuma ida ao banco
-  // antes da autenticação — quem não sabe o segredo não faz o webhook consultar nada.
-  let instancia = okQuery ? null : await resolverInstancia(body.instanceId).catch(() => null);
-  if (!okQuery) {
-    const clientToken = instancia?.clientToken || (await getZapiConfig()).clientToken;
-
-    // SEM SEGREDO NENHUM CONFIGURADO, A ROTA RECUSA — ela não fica aberta.
-    //
-    // Esta era a brecha: com `WEBHOOK_VERIFY_TOKEN` ausente E nenhum Client-Token, as
-    // duas guardas abaixo eram puladas e a requisição seguia. Não é hipótese — é o
-    // estado do projeto até a Z-API entrar, e nele qualquer um que soubesse a URL
-    // injetava conversa e lead na fila (inclusive com prazo correndo, que é o topo do
-    // bloco 1) e queimava o saldo do modelo. Com a Z-API ligada seria pior: a resposta
-    // sai para o `phone` que veio no corpo, ou seja, envio para número arbitrário pelo
-    // WhatsApp da empresa — o caminho mais curto para o bloqueio que a regra de antiban
-    // existe para evitar.
-    //
-    // 503 e não 401 de propósito: isto não é requisição forjada, é instalação pela
-    // metade. Quem lê o log precisa saber qual dos dois é.
-    if (!secret && !clientToken) {
-      console.error(
-        "[webhook] RECUSADO: nem WEBHOOK_VERIFY_TOKEN nem Client-Token da Z-API estão " +
-          "configurados. Enquanto isso não for resolvido, nenhuma mensagem é processada.",
-      );
-      return new NextResponse("Webhook sem autenticação configurada", { status: 503 });
-    }
-
-    // Daqui para baixo existe segredo: provar quem é passa a ser obrigatório. Antes,
-    // header ausente com Client-Token configurado passava batido (`incomingToken &&`
-    // curto-circuitava a comparação) — quem mandava prova errada era barrado e quem não
-    // mandava prova nenhuma entrava.
-    const okHeader =
-      clientToken.length > 0 && incomingToken.length > 0 && safeEqual(incomingToken, clientToken);
-    if (!okHeader) return new NextResponse("Unauthorized", { status: 401 });
+  // SÓ MENSAGEM RECEBIDA VIRA TRABALHO. A D-API manda para esta mesma URL o aviso de
+  // enviada, entregue, lida e de conexão; nada disso é atendimento.
+  const body = lerEventoDapi(evento);
+  if (!body) {
+    return NextResponse.json({ ok: true, ignorado: evento?.event ?? "evento sem nome" });
   }
-  if (!instancia) instancia = await resolverInstancia(body.instanceId).catch(() => null);
 
-  // DIAGNÓSTICO (só fora de produção): estrutura do payload da Z-API para depurar.
+  const instancia = await resolverInstancia(body.instanceId).catch(() => null);
+
+  // DIAGNÓSTICO (só fora de produção): a forma da mensagem, sem o conteúdo.
   if (process.env.NODE_ENV !== "production") {
     console.log(
       "[webhook:diag]",
       JSON.stringify({
-        keys: Object.keys(body ?? {}),
+        tipo: evento.data?.type ?? null,
         hasPhone: Boolean(body.phone),
-        fromMe: Boolean(body.isFromMe || body.fromMe),
-        msgKeys: body.message ? Object.keys(body.message) : null,
-        textKeys: body.text ? Object.keys(body.text) : null,
-        textLen: extractText(body).length,
+        fromMe: body.fromMe,
+        textLen: body.text.length,
+        midia: Boolean(body.media),
       }),
     );
   }
 
   // Mensagem da própria conta. Nunca é respondida (evita loop) — mas quando foi alguém do
   // time escrevendo NO CELULAR, a conversa passa a ser dele.
-  if (body.isFromMe || body.fromMe) {
+  if (body.fromMe) {
     await registrarRespostaDoCelular(body).catch((e) =>
       console.error("[webhook] resposta pelo celular não registrada:", e instanceof Error ? e.message : e),
     );
@@ -292,9 +193,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, ignorado: origem });
   }
 
-  const phone = (body.phone ?? "").trim();
-  const media = incomingMediaUrl(body);
-  const text = extractText(body);
+  const phone = body.phone;
+  const media = body.media;
+  const text = body.text;
 
   if (!phone || (!text && !media)) {
     console.log("[webhook:diag] saída: sem phone/text/mídia");
@@ -303,11 +204,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const repo = getRepository();
-    // Deduplicação: a Z-API pode reentregar. Sem isto o cliente recebia resposta dupla.
+    // Deduplicação: a D-API pode reentregar. Sem isto o cliente recebia resposta dupla.
     if (body.messageId && (await repo.hasWhatsappMessage(body.messageId))) {
       return NextResponse.json({ ok: true });
     }
-    const name = body.senderName ?? body.chatName;
+    const name = body.nome;
     const conv = await repo.getOrCreateConversation(phone, name);
 
     // ONDE ESTA CONVERSA ACONTECEU. Gravado uma vez, na primeira mensagem, e nunca
@@ -445,7 +346,7 @@ export async function POST(req: NextRequest) {
           lead?.region && `Região: ${escapeHtml(lead.region)}`,
           `WhatsApp: ${escapeHtml(phone)}`,
         ].filter(Boolean) as string[];
-        // Só encaminha o anexo se a URL for https (a Z-API serve mídia por https). Isso
+        // Só encaminha o anexo se a URL for https (a D-API serve mídia por https). Isso
         // evita que uma URL forjada (file:, http, host interno) seja anexada e entregue.
         const anexoSeguro = /^https:\/\//i.test(media.url);
         await sendBrevoEmailWithUrl({
@@ -661,7 +562,7 @@ export async function POST(req: NextRequest) {
       await repo.registrarEventoOperacao({
         tipo: "envio_falhou",
         conversationId: conv.id,
-        detalhe: `A Z-API recusou o envio da resposta: ${err instanceof Error ? err.message.slice(0, 300) : "erro desconhecido"}`,
+        detalhe: `A D-API recusou o envio da resposta: ${err instanceof Error ? err.message.slice(0, 300) : "erro desconhecido"}`,
       });
       throw err;
     }

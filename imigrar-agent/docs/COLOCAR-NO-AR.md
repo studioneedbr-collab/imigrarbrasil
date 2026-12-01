@@ -136,16 +136,18 @@ português. Sem a chave, o áudio chega, é salvo, e a Ana pede para a pessoa es
 
 ---
 
-## 5. Z-API — o WhatsApp
+## 5. D-API — o WhatsApp
 
-**Instância DEDICADA desta operação.** A instância Z-API é por cliente: reaproveitar a de
+**Sessão DEDICADA desta operação.** A sessão da D-API é por cliente: reaproveitar a de
 outra operação faz este agente responder pelo WhatsApp da outra empresa.
 
-1. Criar instância em <https://z-api.io> e parear o WhatsApp da Imigrar Brasil (QR Code).
-2. Copiar `Instance ID`, `Token` e o `Client-Token` da conta.
-3. Colar **no painel** em `/dashboard/integracoes` (tem precedência sobre o ENV) ou nas
-   variáveis `ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN`.
-4. Configurar o webhook `on-message-received` como:
+1. Criar a conexão em <https://app.d-api.cloud/dashboard/connections> e parear o WhatsApp
+   da Imigrar Brasil (código de pareamento ou QR Code).
+2. Copiar o **ID da sessão** (o nome da conexão, ex.: `imigrarbrasil`) e a **API Key**.
+3. Colar **no painel** em `/dashboard/integracoes` → Instâncias (tem precedência sobre o
+   ENV) ou nas variáveis `DAPI_SESSION_ID` e `DAPI_API_KEY`.
+4. No painel da D-API, na conexão, configurar o **Webhook** (basta o evento
+   `messages.received`; os outros o código ignora) como:
 
    ```
    https://agente.imigrarbrasil.com.br/api/webhook/whatsapp?token=<WEBHOOK_VERIFY_TOKEN>
@@ -180,7 +182,7 @@ ao número aparece em **Conversas** em poucos segundos.
 
 ```json
 {"ok":true,"repo":"supabase","persistent":true,"agent":"deepseek",
- "integrations":{"supabase":true,"zapi":true,"deepseek":true,"rag":true,"audio":true}}
+ "integrations":{"supabase":true,"dapi":true,"deepseek":true,"rag":true,"audio":true}}
 ```
 
 Qualquer `false` aí é um passo acima que não terminou.

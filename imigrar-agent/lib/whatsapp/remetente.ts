@@ -13,7 +13,7 @@
 // Os dois erros têm custos muito diferentes: recusar uma mensagem legítima custa um lead
 // que volta a escrever; aceitar um grupo custa o número.
 //
-// Como a Z-API varia o payload conforme a versão e o tipo de chat, a detecção olha três
+// Como a D-API varia o payload conforme a versão e o tipo de chat, a detecção olha três
 // coisas independentes — os sinalizadores booleanos, o sufixo do JID e a FORMA do número
 // — e basta uma delas acusar.
 
@@ -29,7 +29,7 @@ export type OrigemDaMensagem =
 /**
  * O maior telefone possível no mundo tem 15 dígitos (E.164). Um JID de grupo tem 18 ou
  * mais (`120363430014526326`), e é justamente por passar desse teto que ele se denuncia
- * mesmo quando a Z-API manda o campo sem o sufixo `@g.us`.
+ * mesmo quando a D-API manda o campo sem o sufixo `@g.us`.
  */
 const MAX_DIGITOS_E164 = 15;
 
@@ -43,7 +43,7 @@ const SUFIXOS: Array<{ re: RegExp; origem: OrigemDaMensagem }> = [
 ];
 
 /**
- * O payload da Z-API, na parte que diz de onde a mensagem veio. Tudo opcional de
+ * O payload da D-API, na parte que diz de onde a mensagem veio. Tudo opcional de
  * propósito: os campos mudam entre versões e entre tipos de chat, e um campo ausente não
  * pode ser lido como "é conversa individual".
  */

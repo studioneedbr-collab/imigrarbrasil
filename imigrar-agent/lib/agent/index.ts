@@ -258,7 +258,7 @@ export async function processMessage({
 }: {
   conversationId: string;
   userText: string;
-  /** Id da mensagem (Meta/Z-API). Gravado para deduplicar reentregas do webhook. */
+  /** Id da mensagem (Meta/D-API). Gravado para deduplicar reentregas do webhook. */
   whatsappMessageId?: string;
 }): Promise<ProcessResult> {
   const repo = getRepository();

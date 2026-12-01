@@ -9,7 +9,6 @@ type ConfigData = {
   instanceId: string;
   baseUrl: string;
   tokenSet: boolean;
-  clientTokenSet: boolean;
 };
 
 type StatusData = {
@@ -21,7 +20,7 @@ type StatusData = {
 
 type Feedback = { kind: "success" | "error"; text: string } | null;
 
-const DEFAULT_BASE_URL = "https://api.z-api.io";
+const DEFAULT_BASE_URL = "https://api.d-api.cloud";
 
 const inputClass =
   "w-full rounded-xl border border-ib-line bg-white px-3 py-2.5 text-sm text-ib-ink placeholder:text-ib-slate focus:border-ib-mar focus:outline-none focus:ring-2 focus:ring-ib-mar/20";
@@ -75,7 +74,6 @@ export default function IntegracoesPage() {
 
   const [instanceId, setInstanceId] = useState("");
   const [token, setToken] = useState("");
-  const [clientToken, setClientToken] = useState("");
   const [baseUrl, setBaseUrl] = useState(DEFAULT_BASE_URL);
 
   const [saving, setSaving] = useState(false);
@@ -134,7 +132,7 @@ export default function IntegracoesPage() {
   }
 
   async function loadConfig() {
-    const res = await fetch("/api/integrations/zapi", { cache: "no-store" });
+    const res = await fetch("/api/integrations/dapi", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { config: ConfigData };
     setConfig(data.config);
@@ -145,7 +143,7 @@ export default function IntegracoesPage() {
   async function testConnection() {
     setTesting(true);
     try {
-      const res = await fetch("/api/integrations/zapi/status", { cache: "no-store" });
+      const res = await fetch("/api/integrations/dapi/status", { cache: "no-store" });
       const data = (await res.json().catch(() => ({}))) as StatusData;
       setStatus(data);
     } catch {
@@ -180,22 +178,21 @@ export default function IntegracoesPage() {
   async function saveConfig() {
     setFeedback(null);
     if (!instanceId.trim()) {
-      setFeedback({ kind: "error", text: "Informe o Instance ID." });
+      setFeedback({ kind: "error", text: "Informe o ID da sessão." });
       return;
     }
     if (!token.trim() && !config?.tokenSet) {
-      setFeedback({ kind: "error", text: "Informe o Token." });
+      setFeedback({ kind: "error", text: "Informe a API Key." });
       return;
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/integrations/zapi", {
+      const res = await fetch("/api/integrations/dapi", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           instanceId: instanceId.trim(),
           token: token.trim() || undefined,
-          clientToken: clientToken.trim() ? clientToken.trim() : undefined,
           baseUrl: baseUrl.trim() || DEFAULT_BASE_URL,
         }),
       });
@@ -203,7 +200,6 @@ export default function IntegracoesPage() {
       if (!res.ok || !data.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
       setFeedback({ kind: "success", text: "Integração salva." });
       setToken("");
-      setClientToken("");
       await loadConfig();
       await testConnection();
     } catch (err) {
@@ -250,7 +246,7 @@ export default function IntegracoesPage() {
       />
 
       {/* ─────────────────────────────────────────────────────────────────────
-          SEÇÃO 1 — WHATSAPP (Z-API).
+          SEÇÃO 1 — WHATSAPP (D-API).
           Vem primeiro porque é a única que, parada, faz o negócio parar: sem ela
           nenhuma mensagem entra. As instâncias antes das credenciais soltas: é nelas
           que se decide quem responde e por qual número. O cartão de credencial única,
@@ -287,14 +283,14 @@ export default function IntegracoesPage() {
 
       {/* As credenciais do número único. */}
       <Card>
-        <SectionTitle>Credenciais Z-API</SectionTitle>
+        <SectionTitle>Credenciais D-API</SectionTitle>
         <div className="space-y-4 p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Instance ID">
+            <Field label="ID da sessão">
               <input
                 value={instanceId}
                 onChange={(e) => setInstanceId(e.target.value)}
-                placeholder="Ex.: 3C1A2B..."
+                placeholder="Ex.: imigrarbrasil"
                 className={inputClass}
               />
             </Field>
@@ -306,25 +302,12 @@ export default function IntegracoesPage() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Token" hint={config?.tokenSet ? "definido" : "não definido"}>
+            <Field label="API Key" hint={config?.tokenSet ? "definido" : "não definido"}>
               <input
                 type="password"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={config?.tokenSet ? "•••••••• (digite para substituir)" : "Cole o token da instância"}
-                className={inputClass}
-                autoComplete="off"
-              />
-            </Field>
-            <Field
-              label="Client-Token (Security Token)"
-              hint={config?.clientTokenSet ? "definido" : "opcional · não definido"}
-            >
-              <input
-                type="password"
-                value={clientToken}
-                onChange={(e) => setClientToken(e.target.value)}
-                placeholder={config?.clientTokenSet ? "•••••••• (digite para substituir)" : "Se sua conta exigir"}
+                placeholder={config?.tokenSet ? "•••••••• (digite para substituir)" : "Cole a API Key da sessão"}
                 className={inputClass}
                 autoComplete="off"
               />
@@ -337,8 +320,8 @@ export default function IntegracoesPage() {
               {saving ? "Salvando…" : "Salvar"}
             </button>
             <p className="text-xs text-ib-slate">
-              Por segurança, o token e o client-token nunca são reenviados ao navegador — para
-              atualizá-los, digite o valor novamente.
+              Por segurança, a API Key nunca é reenviada ao navegador — para atualizá-la,
+              digite o valor novamente.
             </p>
           </div>
           <FeedbackNote feedback={feedback} />
@@ -419,23 +402,18 @@ export default function IntegracoesPage() {
             <p className="text-sm font-semibold text-ib-ink">Como conectar</p>
             <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-sm leading-relaxed text-ib-slate">
               <li>
-                Crie uma instância no painel da{" "}
-                <span className="font-medium text-ib-ink">Z-API</span> (z-api.io) — cada
-                número de WhatsApp tem sua própria instância.
+                Crie uma conexão no painel da{" "}
+                <span className="font-medium text-ib-ink">D-API</span> (app.d-api.cloud) — cada
+                número de WhatsApp tem sua própria sessão.
               </li>
               <li>
-                No app da Z-API, conecte seu WhatsApp lendo o QR Code exibido no painel da
-                instância.
+                Conecte o WhatsApp pelo código de pareamento (ou QR Code) que o painel da
+                D-API mostra.
               </li>
               <li>
-                Copie o <span className="font-medium text-ib-ink">Instance ID</span> e o{" "}
-                <span className="font-medium text-ib-ink">Token</span> da instância e cole nos
+                Copie o <span className="font-medium text-ib-ink">ID da sessão</span> e a{" "}
+                <span className="font-medium text-ib-ink">API Key</span> da conexão e cole nos
                 campos acima.
-              </li>
-              <li>
-                Se sua conta Z-API exigir, informe também o{" "}
-                <span className="font-medium text-ib-ink">Client-Token</span> (Account Security
-                Token), disponível em Segurança no painel da Z-API.
               </li>
               <li>
                 Salve e use o botão <span className="font-medium text-ib-ink">Testar conexão</span>{" "}

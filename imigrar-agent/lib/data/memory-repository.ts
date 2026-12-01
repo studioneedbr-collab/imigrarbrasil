@@ -4,7 +4,7 @@ import type {
   Conversation, Message, MessageMedia, DocumentItem, Lead, Followup,
   FollowupStatus, Cliente, FlowStateId, TransferTicket, User,
   Classificacao, Reclassificacao, AccessLogEntry, EventoOperacao, TipoEventoOperacao, Lembrete,
-  ZapiInstancia, RascunhoAgente, RascunhoStatus, ChamadaLlm, FunilCrm, EtapaCrm,
+  DapiInstancia, RascunhoAgente, RascunhoStatus, ChamadaLlm, FunilCrm, EtapaCrm,
   ToqueDeFollowup,
   MotivoDesfecho, TipoDeMotivo,
 } from "@/lib/domain/types";
@@ -39,7 +39,7 @@ export class MemoryRepository implements Repository {
   private acessos: AccessLogEntry[] = [];
   private eventos: EventoOperacao[] = [];
   private lembretes: Lembrete[] = [];
-  private instancias = new Map<string, ZapiInstancia>();
+  private instancias = new Map<string, DapiInstancia>();
   private rascunhos: RascunhoAgente[] = [];
   private chamadas: ChamadaLlm[] = [];
   // O CRM começa com o funil padrão já montado — em memória vale o mesmo motivo do banco
@@ -819,11 +819,11 @@ export class MemoryRepository implements Repository {
     // A MESMA TRAVA DO BANCO, AQUI. `ambiente` e `ativo` são escritos por este método e
     // não vêm de fora: teste e desligada, sempre. O trigger da migration 023 faz o mesmo
     // no Supabase — as duas implementações precisam concordar, e há teste para isso.
-    const inst: ZapiInstancia = {
+    const inst: DapiInstancia = {
       id: id("inst"), nome: dados.nome, ambiente: "teste",
       instanceId: dados.instanceId, token: dados.token,
       clientToken: dados.clientToken ?? null,
-      baseUrl: dados.baseUrl || "https://api.z-api.io",
+      baseUrl: dados.baseUrl || "https://api.d-api.cloud",
       ativo: false, ativadoPor: null, ativadoEm: null,
       modoDesligado: "sombra", respostaFixa: null, slaMinutos: 30,
       criadoEm: now(), atualizadoEm: now(),
@@ -831,7 +831,7 @@ export class MemoryRepository implements Repository {
     this.instancias.set(inst.id, inst);
     return inst;
   }
-  async atualizarInstancia(iid: string, patch: Partial<ZapiInstancia>) {
+  async atualizarInstancia(iid: string, patch: Partial<DapiInstancia>) {
     const atual = this.instancias.get(iid);
     if (!atual) throw new Error("instancia_nao_encontrada");
     // `ativo` fora do patch: quem liga é definirAtivacaoInstancia, que exige o autor.
@@ -839,7 +839,7 @@ export class MemoryRepository implements Repository {
     delete aceito.ativo;
     delete aceito.ativadoPor;
     delete aceito.ativadoEm;
-    const novo: ZapiInstancia = { ...atual, ...aceito, id: atual.id, atualizadoEm: now() };
+    const novo: DapiInstancia = { ...atual, ...aceito, id: atual.id, atualizadoEm: now() };
     // Silêncio total é privilégio de teste — a mesma regra do check do banco.
     if (novo.modoDesligado === "silencio" && novo.ambiente === "producao") {
       throw new Error("silencio_so_em_teste");
@@ -850,7 +850,7 @@ export class MemoryRepository implements Repository {
   async definirAtivacaoInstancia(iid: string, ativo: boolean, autor: string) {
     const atual = this.instancias.get(iid);
     if (!atual) throw new Error("instancia_nao_encontrada");
-    const novo: ZapiInstancia = {
+    const novo: DapiInstancia = {
       ...atual, ativo,
       ativadoPor: ativo ? autor : null,
       ativadoEm: ativo ? now() : null,

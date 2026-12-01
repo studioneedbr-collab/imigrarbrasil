@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({
     delete: (nome: string) => void pote.delete(nome),
   }),
 }));
-vi.mock("@/lib/whatsapp/config", async (orig) => ({ ...(await orig<object>()), getZapiConnected: async () => true }));
+vi.mock("@/lib/whatsapp/config", async (orig) => ({ ...(await orig<object>()), getDapiConnected: async () => true }));
 
 import { POST as encaminhar, GET as opcoes } from "@/app/api/conversations/[id]/encaminhar/route";
 import { POST as atendimento } from "@/app/api/leads/[id]/atendimento/route";

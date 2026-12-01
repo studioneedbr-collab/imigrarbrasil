@@ -3,7 +3,7 @@ import { getRepository } from "@/lib/data";
 import { definirChaveGeral } from "@/lib/agent/estado";
 import { montarFila, esperandoHumanoDemais, type LeadDaFila } from "@/lib/fila/ordenacao";
 import { calcularMetricas } from "@/lib/metricas";
-import type { ZapiInstancia } from "@/lib/domain/types";
+import type { DapiInstancia } from "@/lib/domain/types";
 
 // O ENVIO É ESPIONADO, NÃO EXECUTADO.
 //
@@ -21,18 +21,19 @@ import { NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { sendMessage, sendButtons } from "@/lib/whatsapp/send";
 import { POST } from "@/app/api/webhook/whatsapp/route";
+import { eventoDapi, type MensagemDeTeste } from "./apoio/evento-dapi";
 
 const repo = getRepository();
 
-/** Uma mensagem chegando pela Z-API, como o webhook a recebe. */
-function webhookReq(body: Record<string, unknown>) {
+/** Uma mensagem chegando pela D-API, como o webhook a recebe. */
+function webhookReq(body: MensagemDeTeste) {
   // NextRequest e não Request: a rota lê `req.nextUrl` para conferir o token do webhook.
-  // O `?token=` é a autenticação real do webhook — a mesma que a Z-API usa na URL
+  // O `?token=` é a autenticação real do webhook — a mesma que a D-API usa na URL
   // configurada. Sem ele a rota devolve 401, que é exatamente o que se quer dela.
   return new NextRequest(`https://painel.local/api/webhook/whatsapp?token=${env.webhookVerifyToken}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(eventoDapi(body)),
   });
 }
 
@@ -41,7 +42,7 @@ function webhookReq(body: Record<string, unknown>) {
  * setTimeout é falseado: `Date` continua real, senão o cálculo de expediente do SLA
  * passaria a medir um tempo que não existe.
  */
-async function entregar(body: Record<string, unknown>) {
+async function entregar(body: MensagemDeTeste) {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   try {
     const p = POST(webhookReq(body));
@@ -54,10 +55,10 @@ async function entregar(body: Record<string, unknown>) {
 
 /** Cadastra e configura uma instância — sempre pelos caminhos reais do repositório. */
 async function instancia(nome: string, opts: {
-  producao?: boolean; ligada?: boolean; modo?: ZapiInstancia["modoDesligado"];
+  producao?: boolean; ligada?: boolean; modo?: DapiInstancia["modoDesligado"];
 } = {}) {
   const inst = await repo.criarInstancia({
-    nome, instanceId: `zapi_${nome}_${Math.random().toString(36).slice(2)}`, token: "tok",
+    nome, instanceId: `dapi_${nome}_${Math.random().toString(36).slice(2)}`, token: "tok",
   });
   let atual = inst;
   if (opts.producao) atual = await repo.atualizarInstancia(inst.id, { ambiente: "producao" });
@@ -78,7 +79,7 @@ afterEach(() => vi.useRealTimers());
 describe("instância nova nasce em teste e desligada", () => {
   it("mesmo quando quem cadastra pede produção e ligada", async () => {
     const inst = await repo.criarInstancia({
-      nome: "Recém-criada", instanceId: "zapi_nova", token: "tok",
+      nome: "Recém-criada", instanceId: "dapi_nova", token: "tok",
       // Um payload malicioso ou um formulário mal montado mandariam isto. O repositório
       // não lê estes campos e o banco tem um trigger que os reescreve.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,7 +91,7 @@ describe("instância nova nasce em teste e desligada", () => {
   });
 
   it("e o modo padrão é sombra: grava a resposta, não envia", async () => {
-    const inst = await repo.criarInstancia({ nome: "Padrão", instanceId: "zapi_padrao", token: "tok" });
+    const inst = await repo.criarInstancia({ nome: "Padrão", instanceId: "dapi_padrao", token: "tok" });
     expect(inst.modoDesligado).toBe("sombra");
   });
 });
@@ -110,13 +111,13 @@ describe("ligar a instância de teste não liga a de produção", () => {
     const prod = await instancia("Produção", { producao: true, modo: "resposta_fixa" });
     const tst = await instancia("Teste", { ligada: true });
 
-    await entregar({ instanceId: tst.instanceId, phone: "5521900000001", senderName: "Teste", text: { message: "oi" } });
+    await entregar({ instanceId: tst.instanceId, phone: "5521900000001", senderName: "Teste", text: "oi" });
     const respostasNoTeste = vi.mocked(sendMessage).mock.calls.length + vi.mocked(sendButtons).mock.calls.length;
     expect(respostasNoTeste).toBeGreaterThan(0);
 
     vi.mocked(sendMessage).mockClear();
     vi.mocked(sendButtons).mockClear();
-    await entregar({ instanceId: prod.instanceId, phone: "5521900000002", senderName: "Cliente", text: { message: "oi" } });
+    await entregar({ instanceId: prod.instanceId, phone: "5521900000002", senderName: "Cliente", text: "oi" });
 
     // Produção desligada: sai o aviso de que um humano responde, e nada mais. A prova de
     // que não foi a Ana é o texto — e o fato de nenhum botão ter sido enviado.
@@ -131,7 +132,7 @@ describe("mensagem recebida com o agente desligado", () => {
     const prod = await instancia("Produção", { producao: true, modo: "resposta_fixa" });
     const phone = "5521900000010";
 
-    await entregar({ instanceId: prod.instanceId, phone, senderName: "Kadi", text: { message: "meu visto foi negado" } });
+    await entregar({ instanceId: prod.instanceId, phone, senderName: "Kadi", text: "meu visto foi negado" });
 
     const conv = (await repo.listConversations()).find((c) => c.whatsappNumber === phone)!;
     expect(conv).toBeTruthy();
@@ -149,10 +150,10 @@ describe("mensagem recebida com o agente desligado", () => {
     const prod = await instancia("Produção", { producao: true, modo: "resposta_fixa" });
     const phone = "5521900000011";
 
-    await entregar({ instanceId: prod.instanceId, phone, text: { message: "alguém aí?" } });
+    await entregar({ instanceId: prod.instanceId, phone, text: "alguém aí?" });
     const primeira = (await repo.listConversations()).find((c) => c.whatsappNumber === phone)!.aguardandoHumanoDesde;
 
-    await entregar({ instanceId: prod.instanceId, phone, messageId: "m2", text: { message: "por favor" } });
+    await entregar({ instanceId: prod.instanceId, phone, messageId: "m2", text: "por favor" });
     const segunda = (await repo.listConversations()).find((c) => c.whatsappNumber === phone)!.aguardandoHumanoDesde;
 
     expect(segunda).toBe(primeira);
@@ -192,7 +193,7 @@ describe("modo sombra", () => {
     const prod = await instancia("Produção", { producao: true, modo: "sombra" });
     const phone = "5521900000020";
 
-    await entregar({ instanceId: prod.instanceId, phone, senderName: "Yasmin", text: { message: "estou irregular no Brasil, o que faço?" } });
+    await entregar({ instanceId: prod.instanceId, phone, senderName: "Yasmin", text: "estou irregular no Brasil, o que faço?" });
 
     expect(vi.mocked(sendMessage)).not.toHaveBeenCalled();
     expect(vi.mocked(sendButtons)).not.toHaveBeenCalled();
@@ -239,7 +240,7 @@ describe("humano assume a conversa", () => {
     const prod = await instancia("Produção", { producao: true, ligada: true, modo: "sombra" });
     const phone = "5521900000030";
 
-    await entregar({ instanceId: prod.instanceId, phone, senderName: "Elis", text: { message: "oi" } });
+    await entregar({ instanceId: prod.instanceId, phone, senderName: "Elis", text: "oi" });
     expect(vi.mocked(sendMessage).mock.calls.length + vi.mocked(sendButtons).mock.calls.length).toBeGreaterThan(0);
 
     const conv = (await repo.listConversations()).find((c) => c.whatsappNumber === phone)!;
@@ -251,7 +252,7 @@ describe("humano assume a conversa", () => {
 
     vi.mocked(sendMessage).mockClear();
     vi.mocked(sendButtons).mockClear();
-    await entregar({ instanceId: prod.instanceId, phone, messageId: "assumida-2", text: { message: "ainda estou aqui" } });
+    await entregar({ instanceId: prod.instanceId, phone, messageId: "assumida-2", text: "ainda estou aqui" });
 
     expect(vi.mocked(sendMessage)).not.toHaveBeenCalled();
     expect(vi.mocked(sendButtons)).not.toHaveBeenCalled();
@@ -265,7 +266,7 @@ describe("humano assume a conversa", () => {
   it("devolver ao agente volta a fazer a Ana responder", async () => {
     const prod = await instancia("Produção", { producao: true, ligada: true });
     const phone = "5521900000031";
-    await entregar({ instanceId: prod.instanceId, phone, text: { message: "oi" } });
+    await entregar({ instanceId: prod.instanceId, phone, text: "oi" });
     const conv = (await repo.listConversations()).find((c) => c.whatsappNumber === phone)!;
 
     await repo.assumeConversation(conv.id, "advogado@imigrarbrasil.com.br");
@@ -274,7 +275,7 @@ describe("humano assume a conversa", () => {
 
     vi.mocked(sendMessage).mockClear();
     vi.mocked(sendButtons).mockClear();
-    await entregar({ instanceId: prod.instanceId, phone, messageId: "devolvida-2", text: { message: "voltei" } });
+    await entregar({ instanceId: prod.instanceId, phone, messageId: "devolvida-2", text: "voltei" });
     expect(vi.mocked(sendMessage).mock.calls.length + vi.mocked(sendButtons).mock.calls.length).toBeGreaterThan(0);
   });
 });
@@ -312,7 +313,7 @@ describe("a chave geral", () => {
     const prod = await instancia("Produção", { producao: true, ligada: true, modo: "resposta_fixa" });
     await definirChaveGeral(false, "shayene@imigrarbrasil.com.br", "resposta errada sobre prazo");
 
-    await entregar({ instanceId: prod.instanceId, phone: "5521900000040", text: { message: "oi" } });
+    await entregar({ instanceId: prod.instanceId, phone: "5521900000040", text: "oi" });
 
     expect(vi.mocked(sendButtons)).not.toHaveBeenCalled();
     expect(vi.mocked(sendMessage)).toHaveBeenCalledTimes(1);

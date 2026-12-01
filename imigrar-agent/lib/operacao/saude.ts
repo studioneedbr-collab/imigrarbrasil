@@ -166,10 +166,10 @@ function minutosDesde(iso: string | null, agora: Date): number | null {
 /**
  * Cache curto, em memória do processo.
  *
- * Esta leitura roda em TODA página do painel, e uma delas é uma chamada de rede à Z-API.
+ * Esta leitura roda em TODA página do painel, e uma delas é uma chamada de rede à D-API.
  * Sem cache, cada navegação pagaria esse ida-e-volta. Trinta segundos é curto o bastante
  * para o alarme continuar sendo um alarme e longo o bastante para o painel não ficar
- * pendurado na Z-API o dia inteiro.
+ * pendurado na D-API o dia inteiro.
  */
 let cache: { em: number; valor: SaudeDaOperacao } | null = null;
 const CACHE_MS = 30_000;

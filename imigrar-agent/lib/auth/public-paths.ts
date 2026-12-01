@@ -5,7 +5,7 @@
 //  /api/auth/login   — é o próprio mecanismo de entrada (tem rate limit próprio)
 //  /api/auth/logout  — limpar cookie não expõe nada
 //  /api/auth/setup   — criação do 1º admin; ele mesmo se tranca depois (403)
-//  /api/webhook/whatsapp — autenticado no próprio handler (token na URL ?token= ou Client-Token)
+//  /api/webhook/whatsapp — autenticado no próprio handler (token na URL, ?token=)
 //  /api/health       — diagnóstico sem segredos (modo do repositório + flags de integração)
 //  /api/cron/*        — autenticados por CRON_SECRET (Bearer/query) no próprio handler
 //  /api/captura/site — autenticada no próprio handler por SITE_CAPTURE_TOKEN (header

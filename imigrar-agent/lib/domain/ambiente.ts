@@ -1,6 +1,6 @@
 // ENSAIO NÃO É ATENDIMENTO — a regra, num lugar só.
 //
-// A separação por ambiente já existia na instância Z-API (migration 023): conversa de
+// A separação por ambiente já existia na instância D-API (migration 023): conversa de
 // teste não entra na fila, não entra no quadro e não entra nas métricas. O que faltava
 // era o SIMULADOR, que nasce sem instância nenhuma e por isso caía no padrão `producao`.
 //

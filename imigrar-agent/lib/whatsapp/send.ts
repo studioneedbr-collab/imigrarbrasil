@@ -1,27 +1,26 @@
-import { getZapiConfig, type ZapiResolvedConfig } from "./config";
+import { dapiHeaders, getDapiConfig, type DapiResolvedConfig } from "./config";
 
 // POR ONDE ESTA MENSAGEM SAI.
 //
-// Todo envio aceita uma configuração explícita. Com mais de uma instância Z-API
+// Todo envio aceita uma configuração explícita. Com mais de uma instância D-API
 // cadastrada, "a config do sistema" deixou de ser uma resposta: a mensagem tem de sair
 // pelo mesmo número por onde a conversa entrou. Sem o parâmetro, cai na config única de
 // sempre — que continua correta para quem tem uma instância só.
-type Canal = ZapiResolvedConfig | undefined;
-const resolverCanal = async (canal: Canal): Promise<ZapiResolvedConfig> => canal ?? (await getZapiConfig());
+type Canal = DapiResolvedConfig | undefined;
+const resolverCanal = async (canal: Canal): Promise<DapiResolvedConfig> => canal ?? (await getDapiConfig());
 
-// Envio via Z-API. Endpoint base: {baseUrl}/instances/{id}/token/{token}/...
-// As credenciais vêm de getZapiConfig() (painel → banco, com ENV de fallback).
-const zapiUrl = (cfg: ZapiResolvedConfig, path: string) =>
-  `${cfg.baseUrl}/instances/${cfg.instanceId}/token/${cfg.token}/${path}`;
-
-function zapiHeaders(clientToken: string): Record<string, string> {
-  const h: Record<string, string> = { "Content-Type": "application/json" };
-  // O header Client-Token é exigido pela Z-API quando a conta tem token de segurança.
-  if (clientToken) h["Client-Token"] = clientToken;
-  return h;
+// Envio via D-API: POST {baseUrl}/api/v1/<caminho>, com a API Key no header
+// `Authorization` e o `sessionId` no corpo. As credenciais vêm da instância da conversa
+// ou de getDapiConfig() (painel → banco, com ENV de fallback).
+async function dapiPost(cfg: DapiResolvedConfig, path: string, body: Record<string, unknown>): Promise<Response> {
+  return fetch(`${cfg.baseUrl}/api/v1/${path}`, {
+    method: "POST",
+    headers: dapiHeaders(cfg),
+    body: JSON.stringify({ sessionId: cfg.instanceId, ...body }),
+  });
 }
 
-// Z-API espera o telefone em dígitos (DDI+DDD+número, ex.: 5521999999999).
+// A D-API espera o telefone em dígitos (DDI+DDD+número, ex.: 5521999999999), sem "+".
 function normalizePhone(to: string): string {
   return (to || "").replace(/\D/g, "");
 }
@@ -49,45 +48,33 @@ export async function sendMessage(to: string, text: string, canal?: Canal): Prom
     );
     return;
   }
-  // delayMessage: a Z-API mostra "digitando…" por N segundos antes de enviar —
-  // dá um ritmo humano. Escala com o tamanho do texto (1–5s).
+  // "digitando…" por alguns segundos antes de enviar — dá um ritmo humano. Escala com o
+  // tamanho do texto (1–5s). É cortesia: se a D-API recusar a presença, a mensagem sai
+  // do mesmo jeito, só sem a espera.
   const message = toWhatsappFormat(text);
-  const delayMessage = Math.min(5, Math.max(1, Math.round(message.length / 90)));
-  const res = await fetch(zapiUrl(cfg, "send-text"), {
-    method: "POST",
-    headers: zapiHeaders(cfg.clientToken),
-    body: JSON.stringify({ phone: normalizePhone(to), message, delayMessage }),
-  });
-  if (!res.ok) throw new Error(`Z-API send-text failed: ${res.status} ${await res.text()}`);
+  const phone = normalizePhone(to);
+  const esperaMs = Math.min(5, Math.max(1, Math.round(message.length / 90))) * 1000;
+  const digitando = await dapiPost(cfg, "chats/presence", { to: phone, presence: "typing", durationMs: esperaMs })
+    .then((r) => r.ok)
+    .catch(() => false);
+  if (digitando) await new Promise((r) => setTimeout(r, esperaMs));
+
+  const res = await dapiPost(cfg, "messages/send/text", { to: phone, text: message });
+  if (!res.ok) throw new Error(`D-API send/text failed: ${res.status} ${await res.text()}`);
 }
 
-// Envia uma pergunta com botões de resposta rápida (máx 3). Se a Z-API/WhatsApp não
-// renderizar os botões, cai para uma lista numerada em texto (sempre funciona).
+// Envia uma pergunta com opções de resposta rápida (máx 3), como lista numerada em texto.
+//
+// Botão de verdade não existe aqui de propósito: numa conexão por pareamento o WhatsApp
+// deixa de desenhar o botão em parte dos aparelhos sem avisar ninguém, e a pessoa recebe
+// a pergunta sem as opções. A lista numerada chega sempre.
 export async function sendButtons(
   to: string,
   message: string,
   buttons: { id: string; label: string }[],
   canal?: Canal,
 ): Promise<void> {
-  const cfg = await resolverCanal(canal);
   const opts = buttons.slice(0, 3);
-  const msg = toWhatsappFormat(message);
-  if (!cfg.configured) {
-    console.log(`[whatsapp:sim] -> ${to}: [botões] ${msg} | ${opts.map((b) => b.label).join(" / ")}`);
-    return;
-  }
-  try {
-    const res = await fetch(zapiUrl(cfg, "send-button-list"), {
-      method: "POST",
-      headers: zapiHeaders(cfg.clientToken),
-      body: JSON.stringify({ phone: normalizePhone(to), message: msg, buttonList: { buttons: opts } }),
-    });
-    if (res.ok) return;
-    console.error("[whatsapp] send-button-list falhou, fallback texto:", res.status);
-  } catch (e) {
-    console.error("[whatsapp] send-button-list erro, fallback texto:", e instanceof Error ? e.message : e);
-  }
-  // Fallback: lista numerada em texto.
   await sendMessage(to, `${message}\n\n${opts.map((b, i) => `${i + 1}. ${b.label}`).join("\n")}`, canal);
 }
 
@@ -97,13 +84,11 @@ export async function sendDocument(to: string, link: string, filename: string, c
     console.log(`[whatsapp:sim] -> ${to}: [doc] ${filename}`);
     return;
   }
-  // Z-API envia documento por URL em /send-document/{extensão}. Deriva a extensão do
-  // nome do arquivo (padrão pdf) — é o formato real da API (não existe /send-document/url).
-  const ext = (filename.split(".").pop() || "pdf").toLowerCase();
-  const res = await fetch(zapiUrl(cfg, `send-document/${ext}`), {
-    method: "POST",
-    headers: zapiHeaders(cfg.clientToken),
-    body: JSON.stringify({ phone: normalizePhone(to), document: link, fileName: filename }),
+  // A D-API baixa o arquivo do link e entrega com o nome que vai em `fileName`.
+  const res = await dapiPost(cfg, "messages/send/document", {
+    to: normalizePhone(to),
+    document: link,
+    fileName: filename,
   });
-  if (!res.ok) throw new Error(`Z-API send-document failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`D-API send/document failed: ${res.status} ${await res.text()}`);
 }

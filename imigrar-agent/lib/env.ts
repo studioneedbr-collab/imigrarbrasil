@@ -19,10 +19,10 @@ export const env = {
   supabaseServiceKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
   whatsappToken: process.env.WHATSAPP_ACCESS_TOKEN ?? "",
   phoneNumberId: process.env.PHONE_NUMBER_ID ?? "",
-  // Z-API (gateway de WhatsApp) — provedor ativo de envio/recebimento.
-  zapiInstanceId: process.env.ZAPI_INSTANCE_ID ?? "",
-  zapiToken: process.env.ZAPI_TOKEN ?? "",
-  zapiClientToken: process.env.ZAPI_CLIENT_TOKEN ?? "",
+  // D-API (gateway de WhatsApp) — provedor ativo de envio/recebimento.
+  // DAPI_SESSION_ID é o ID da sessão (ex.: "imigrarbrasil"); DAPI_API_KEY é a chave dela.
+  dapiSessionId: process.env.DAPI_SESSION_ID ?? "",
+  dapiApiKey: process.env.DAPI_API_KEY ?? "",
   // WhatsApp da equipe que recebe os leads quentes transferidos (só dígitos, ex.: 552135400693).
   teamWhatsapp: process.env.TEAM_WHATSAPP ?? "",
   // WhatsApp do dono/gestor que recebe um aviso a CADA proposta enviada (controle interno).
@@ -109,5 +109,5 @@ export const useDeepseek = !emTeste && Boolean(env.deepseekKey);
 // pergunta a `llmEmUso()` em lib/agent/llm.ts.
 export const useSmartAgent = useDeepseek;
 export const whatsappConfigured = Boolean(env.whatsappToken && env.phoneNumberId);
-// WhatsApp via Z-API: exige instância + token. O Client-Token é opcional conforme a conta.
-export const zapiConfigured = Boolean(env.zapiInstanceId && env.zapiToken);
+// WhatsApp via D-API: exige o ID da sessão + a API Key.
+export const dapiConfigured = Boolean(env.dapiSessionId && env.dapiApiKey);

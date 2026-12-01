@@ -7,7 +7,7 @@ import EscolhaLlm from "@/components/integracoes/escolha-llm";
 /**
  * OS PROVEDORES DE IA — o que a tela de Integrações não mostrava.
  *
- * Ela pedia WhatsApp e Z-API e ficava por aí. DeepSeek e OpenAI já estavam conectados,
+ * Ela pedia WhatsApp e D-API e ficava por aí. DeepSeek e OpenAI já estavam conectados,
  * respondendo e gastando, e não apareciam em lugar nenhum do painel — o que tornava
  * impossível responder, sem abrir código, a pergunta que mais aparece quando algo está
  * estranho: qual provedor está sendo usado para quê, e quando ele funcionou pela última

@@ -3,7 +3,7 @@ import type {
   Conversation, Message, MessageMedia, DocumentItem, Lead, Followup,
   FollowupStatus, Cliente, FlowStateId, TransferTicket, User,
   Classificacao, Reclassificacao, AccessLogEntry, EventoOperacao, TipoEventoOperacao, Lembrete,
-  ZapiInstancia, RascunhoAgente, RascunhoStatus, ChamadaLlm, FunilCrm, EtapaCrm,
+  DapiInstancia, RascunhoAgente, RascunhoStatus, ChamadaLlm, FunilCrm, EtapaCrm,
   MotivoDesfecho, TipoDeMotivo,
   ToqueDeFollowup,
 } from "@/lib/domain/types";
@@ -329,10 +329,10 @@ export interface Repository {
   // ATIVAÇÃO DO AGENTE — ver lib/agent/ativacao.ts para as regras.
   // ───────────────────────────────────────────────────────────────────────────
 
-  listInstancias(): Promise<ZapiInstancia[]>;
-  getInstancia(id: string): Promise<ZapiInstancia | null>;
-  /** Resolve a instância pelo `instanceId` que a Z-API manda no payload do webhook. */
-  getInstanciaPorInstanceId(instanceId: string): Promise<ZapiInstancia | null>;
+  listInstancias(): Promise<DapiInstancia[]>;
+  getInstancia(id: string): Promise<DapiInstancia | null>;
+  /** Resolve a instância pelo `instanceId` que a D-API manda no payload do webhook. */
+  getInstanciaPorInstanceId(instanceId: string): Promise<DapiInstancia | null>;
   /**
    * Cadastra uma instância. AMBIENTE E ATIVAÇÃO NÃO ENTRAM AQUI de propósito: ela nasce
    * em teste e desligada, sempre. Promover e ativar são dois gestos deliberados depois,
@@ -341,19 +341,19 @@ export interface Repository {
   criarInstancia(dados: {
     nome: string; instanceId: string; token: string;
     clientToken?: string | null; baseUrl?: string;
-  }): Promise<ZapiInstancia>;
+  }): Promise<DapiInstancia>;
   /** Credenciais, nome, modo de desligado, SLA e ambiente. NÃO liga nem desliga. */
   atualizarInstancia(
     id: string,
-    patch: Partial<Pick<ZapiInstancia,
+    patch: Partial<Pick<DapiInstancia,
       "nome" | "instanceId" | "token" | "clientToken" | "baseUrl" |
       "ambiente" | "modoDesligado" | "respostaFixa" | "slaMinutos">>,
-  ): Promise<ZapiInstancia>;
+  ): Promise<DapiInstancia>;
   /**
    * NÍVEL 2 — o único caminho que mexe em `ativo`, e ele exige saber quem foi. Ligar uma
    * instância NUNCA toca em nenhuma outra: é uma linha, um UPDATE, um id.
    */
-  definirAtivacaoInstancia(id: string, ativo: boolean, autor: string): Promise<ZapiInstancia>;
+  definirAtivacaoInstancia(id: string, ativo: boolean, autor: string): Promise<DapiInstancia>;
   excluirInstancia(id: string): Promise<void>;
 
   /** Modo sombra: grava a resposta que o agente teria dado. Nunca lança. */

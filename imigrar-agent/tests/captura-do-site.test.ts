@@ -159,7 +159,7 @@ describe("o lead cai na primeira etapa do funil", () => {
     );
     const { lead_id } = await res.json();
     const doSite = (await repo.listLeads()).find((l) => l.id === lead_id)!;
-    // É assim que o número chega da Z-API.
+    // É assim que o número chega da D-API.
     const conv = await repo.getOrCreateConversation("5511988887777");
     expect(conv.id).toBe(doSite.conversationId);
   });

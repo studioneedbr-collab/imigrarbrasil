@@ -1,11 +1,11 @@
 // DOCUMENTO QUE O ATENDENTE MANDA AO CLIENTE — orçamento, proposta, lista de documentos.
 //
-// A Z-API só envia documento a partir de um LINK que ela mesma baixa. O arquivo precisa
+// A D-API só envia documento a partir de um LINK que ela mesma baixa. O arquivo precisa
 // morar em algum lugar antes: um bucket próprio, PRIVADO, porque orçamento tem nome,
 // valor e situação migratória de alguém. O bucket público do site serviria tecnicamente
 // e seria o lugar errado — qualquer um com o link leria.
 //
-// O link que vai para a Z-API e para o histórico é assinado com validade longa: a Z-API
+// O link que vai para a D-API e para o histórico é assinado com validade longa: a D-API
 // baixa em segundos, mas o histórico da conversa precisa abrir o arquivo meses depois.
 
 import { createServerClient } from "@/lib/supabase/client";
@@ -23,7 +23,7 @@ export const DOCUMENTO_MAX_BYTES = 4 * 1024 * 1024;
 
 const VALIDADE_DO_LINK_S = 60 * 60 * 24 * 365;
 
-/** O que pode ser enviado, pela extensão — é ela que escolhe o endpoint da Z-API. */
+/** O que pode ser enviado, pela extensão — é ela que escolhe o endpoint da D-API. */
 const TIPOS: Record<string, { contentType: string; kind: MediaKind }> = {
   pdf: { contentType: "application/pdf", kind: "document" },
   doc: { contentType: "application/msword", kind: "document" },

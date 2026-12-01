@@ -10,9 +10,9 @@
 // exatamente a pergunta que aparece na segunda-feira seguinte.
 
 import { getRepository } from "@/lib/data";
-import type { ChaveGeral, ZapiInstancia } from "@/lib/domain/types";
+import type { ChaveGeral, DapiInstancia } from "@/lib/domain/types";
 import { CHAVE_GERAL_PADRAO } from "@/lib/agent/ativacao";
-import { getZapiConfig } from "@/lib/whatsapp/config";
+import { getDapiConfig } from "@/lib/whatsapp/config";
 
 export const CHAVE_GERAL_KEY = "chave_geral";
 
@@ -68,19 +68,19 @@ export async function definirChaveGeral(
 /**
  * DE QUAL INSTÂNCIA VEIO ESTA MENSAGEM.
  *
- * A Z-API manda `instanceId` no payload do webhook — é por ele que se resolve. Duas
+ * A D-API manda `instanceId` no payload do webhook — é por ele que se resolve. Duas
  * quedas com rede de proteção, nesta ordem:
  *
- * 1. Payload sem `instanceId` (a Z-API varia entre versões) e existe UMA instância só
+ * 1. Payload sem `instanceId` (a D-API varia entre versões) e existe UMA instância só
  *    cadastrada: é ela, sem ambiguidade possível.
- * 2. Ainda nada, mas o `instanceId` bate com a credencial legada de agent_config['zapi']:
+ * 2. Ainda nada, mas o `instanceId` bate com a credencial legada de agent_config['dapi']:
  *    é o banco que ainda não rodou a migration 023. Devolve uma instância sintética de
  *    produção e ligada, para o comportamento de hoje continuar de pé.
  *
  * Fora isso devolve null, e a decisão vira modo sombra — grava tudo, não envia nada.
  * Responder por um canal que não se sabe qual é seria o pior dos dois erros.
  */
-export async function resolverInstancia(instanceIdDoPayload?: string | null): Promise<ZapiInstancia | null> {
+export async function resolverInstancia(instanceIdDoPayload?: string | null): Promise<DapiInstancia | null> {
   const repo = getRepository();
   const chave = (instanceIdDoPayload ?? "").trim();
 
@@ -89,12 +89,12 @@ export async function resolverInstancia(instanceIdDoPayload?: string | null): Pr
     if (achada) return achada;
   }
 
-  const todas = await repo.listInstancias().catch(() => [] as ZapiInstancia[]);
+  const todas = await repo.listInstancias().catch(() => [] as DapiInstancia[]);
   if (!chave && todas.length === 1) return todas[0];
 
   // Banco ainda sem a migration 023: cai na credencial única de agent_config.
   if (!todas.length) {
-    const legado = await getZapiConfig().catch(() => null);
+    const legado = await getDapiConfig().catch(() => null);
     if (legado?.configured && (!chave || legado.instanceId === chave)) {
       return instanciaLegada(legado);
     }
@@ -103,12 +103,12 @@ export async function resolverInstancia(instanceIdDoPayload?: string | null): Pr
 }
 
 /**
- * A credencial única de agent_config['zapi'], vestida de instância.
+ * A credencial única de agent_config['dapi'], vestida de instância.
  *
  * Produção e ligada porque é o que ela É hoje: um número atendendo gente de verdade. O
  * `id` vazio marca que ela não existe como linha — nada tenta atualizá-la no banco.
  */
-function instanciaLegada(cfg: { instanceId: string; token: string; clientToken: string; baseUrl: string }): ZapiInstancia {
+function instanciaLegada(cfg: { instanceId: string; token: string; clientToken: string; baseUrl: string }): DapiInstancia {
   const agora = new Date().toISOString();
   return {
     id: "", nome: "Produção (credencial anterior à migration 023)", ambiente: "producao",
