@@ -25,3 +25,9 @@ site/missoes-fonte/original/
 site/missoes-fonte/partes/interno.*
 site/missoes-fonte/partes/movel.*
 site/missoes-fonte/partes/acesso.css
+site/missoes-fonte/original/assets/
+# /corporativo (antigo /b2b): mesma regra da /missoes.
+site/b2b-fonte/original/
+site/b2b-fonte/partes/interno.*
+site/b2b-fonte/partes/movel.*
+site/b2b-fonte/partes/acesso.css

@@ -1,6 +1,7 @@
-"""Monta public/missoes/: porta (identificação + senha) e a apresentação cifrada dentro dela.
-Uso: python3 -I montar.py <pasta-fonte> <pasta-saida>   (a senha é pedida pelo cifrar.mjs)"""
-import sys, os, json, subprocess, shutil, tempfile, getpass
+"""Monta public/missoes/: porta (identificação) e a apresentação cifrada dentro dela.
+Uso: python3 -I montar.py <pasta-fonte> <pasta-saida>
+Sem senha desde 01/12 (pedido da Imigrar): a chave é sorteada a cada montagem e vai na própria porta."""
+import sys, os, re, json, subprocess, shutil, tempfile, secrets
 
 base, saida = sys.argv[1], sys.argv[2]
 ler = lambda *p: open(os.path.join(base, *p), encoding="utf-8").read()
@@ -38,16 +39,10 @@ tmp = tempfile.mkdtemp()
 with open(os.path.join(tmp, "a.html"), "w", encoding="utf-8") as f:
     f.write(s)
 # MISSOES_REUSAR=<index.html no ar>: troca só a porta e mantém a apresentação já cifrada (sem pedir a
-# senha). Serve para mudar a tela de entrada; mudança na apresentação exige montar com a senha.
+# chave). Serve para mudar a tela de entrada sem cifrar de novo.
 reusar = os.environ.get("MISSOES_REUSAR")
-# A senha é pedida aqui (sem aparecer na tela) e passa ao cifrar.mjs só pelo ambiente deste processo.
-senha = os.environ.get("MISSOES_SENHA")
-if not senha and not reusar:
-    senha = getpass.getpass("Senha da página /missoes: ")
-    if senha != getpass.getpass("Repita a senha: "):
-        sys.exit("As senhas não conferem. Nada foi alterado.")
-    if len(senha) < 6:
-        sys.exit("Use pelo menos 6 caracteres. Nada foi alterado.")
+# Chave sorteada; passa ao cifrar.mjs pelo ambiente deste processo.
+senha = None if reusar else secrets.token_urlsafe(24)
 node = None if reusar else shutil.which("node") or next((c for c in ["/opt/homebrew/opt/node@24/bin/node", "/opt/homebrew/bin/node", "/usr/local/bin/node"] if os.path.exists(c)), None)
 if not node and not reusar:
     sys.exit("Não achei o node neste Mac. Nada foi alterado.")
@@ -66,7 +61,8 @@ cofre = open(os.path.join(tmp, "c.json")).read()
 shutil.rmtree(tmp)
 
 # ── A porta ──
-js = ler("partes", "porta.js").replace("/*PAISES*/[]", paises).replace("/*COFRE*/{}", cofre)
+abre = senha if senha else re.search(r'var ABRE = ("[^"]*")', antigo).group(1)[1:-1]
+js = ler("partes", "porta.js").replace("/*PAISES*/[]", paises).replace("/*COFRE*/{}", cofre).replace('/*ABRE*/""', json.dumps(abre))
 porta = f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
