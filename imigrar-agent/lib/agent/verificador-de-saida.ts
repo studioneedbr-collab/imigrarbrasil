@@ -48,6 +48,14 @@ const QUALIFICACOES: RegExp[] = [
   /\b(tu|su|la tu|el tu)\s+\w+(\s+\w+)?\s+(esta|es|quedo|fue|era|sigue|continua)\s+(regular|irregular|en regla|en orden|tranquil[oa]|favorable|desfavorable|complicad[oa]|dificil|buena|bueno|mala|segur[oa]|legal|ilegal|valid[oa])\b/,
   /\byour\s+\w+(\s+\w+)?\s+(is|was|looks|seems|remains)\s+(regular|irregular|in order|fine|ok|okay|good|bad|safe|legal|illegal|valid)\b/,
 
+  // ── "given your current irregular status" — o adjetivo ANTES do substantivo (teste de
+  // 02/12). Com o possessivo, é parecer sobre ESTA pessoa; "pessoas em situação irregular
+  // podem…" fica de fora, porque fala de um grupo e não dela.
+  /\b(your|you'?re in an?|you are in an?)\s+(current\s+|present\s+)?(irregular|illegal|undocumented|unlawful)\s+(status|situation|stay)\b/,
+  /\b(sua|tua)\s+(atual\s+)?(situacao|condicao|estadia|permanencia)\s+(atual\s+)?(irregular|ilegal)\b/,
+  /\b(su|tu)\s+(actual\s+)?(situacion|estatus|estancia|permanencia)\s+(actual\s+)?(irregular|ilegal)\b/,
+  /\b(votre|ta)\s+(situation|sejour)\s+(actuelle?\s+)?(irreguliere?|illegale?)\b/,
+
   // ── "ficou registrada de forma regular" / "quedó registrada de manera regular"
   /\bde\s+(forma|maneira|manera|modo)\s+(regular|irregular|legal|ilegal|correta|correcta|adequada)\b/,
   /\b(entrou|entrada|ingresso|ingreso|entraste|entro)\b[^.!?]{0,40}\b(regular|irregular|legal|ilegal)\b/,

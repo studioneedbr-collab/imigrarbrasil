@@ -4,6 +4,7 @@ import { PERGUNTOU_SE_E_PESSOA, admiteSerVirtual, garantirTransparencia } from "
 import { PRAZO_CURTO, avaliarConfirmacao, avaliarEncaminhamentoComercial } from "@/lib/agent/transfer-gate";
 import { conducaoDaOferta, ofertasSeguidas, semOfertaDeEncaminhamento, type ConducaoInput } from "@/lib/agent/oferta-de-encaminhamento";
 import type { Llm } from "@/lib/agent/llm";
+import { qualificaSituacao, revisarSaida } from "@/lib/agent/verificador-de-saida";
 
 vi.mock("@/lib/custos/registro", () => ({ registrarChamada: vi.fn(async () => {}), tokensDe: () => ({ entrada: 0, saida: 0 }) }));
 
@@ -149,5 +150,23 @@ describe("oferta de encaminhamento: no máximo uma repetição, e o nome antes",
     const r = "Regularizar depois do vencimento é possível, mas depende dos seus documentos. Would you like me to arrange for them to contact you?";
     expect(semOfertaDeEncaminhamento(r)).toBe("Regularizar depois do vencimento é possível, mas depende dos seus documentos.");
     expect(semOfertaDeEncaminhamento("Posso passar o seu caso para o time?")).toBe("Posso passar o seu caso para o time?");
+  });
+});
+
+describe("parecer sobre a situação, com o adjetivo antes", () => {
+  it("corta \"given your current irregular status\" e deixa o aviso de encaminhamento", () => {
+    const r = revisarSaida(
+      "I understand your visa expires next week, and given your current irregular status, this situation requires urgent legal analysis. I am passing your case now to our legal team so they can provide the appropriate guidance.",
+      "en",
+    );
+    expect(r.cortes.length).toBe(1);
+    expect(r.texto).toMatch(/^I am passing your case now/);
+  });
+
+  it("reconhece nos outros idiomas, e não corta quando fala de um grupo", () => {
+    expect(qualificaSituacao("Com a sua situação irregular, o ideal é falar com o time.")).toBe(true);
+    expect(qualificaSituacao("Por tu situación irregular, el equipo debe analizarlo.")).toBe(true);
+    expect(qualificaSituacao("Vu votre situation irrégulière, l'équipe doit analyser.")).toBe(true);
+    expect(qualificaSituacao("Pessoas em situação irregular também podem buscar orientação.")).toBe(false);
   });
 });
