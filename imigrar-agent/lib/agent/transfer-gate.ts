@@ -22,6 +22,34 @@ export const EMERGENCIA =
 export const CASO_JURIDICO =
   /\b(ref[úu]gio|refugiad|as[íi]lo|conare|crian[çc]a desacompanhad|menor desacompanhad|apatrid|irregular|indocumentad|sem documento|documento vencido|visto vencido|passei do prazo|overstay|deporta|expuls[ãa]o|indefer|negaram|recurso\b|notifica[çc][ãa]o|intima[çc][ãa]o|exig[êe]ncia|protocolo|meu processo|(?:visto|documento|resid[êe]ncia|crnm|rne|protocolo|autoriza[çc][ãa]o)\s+(?:j[áa]\s+)?venc(?:eu|id[oa])|prazo (?:pra|para) (?:recorrer|sair|responder)|prazo\b[^.]{0,30}\bvenc(?:e|eu|endo)\b|prazo (?:est[áa] )?(?:correndo|vencendo|acabando)|honor[áa]rio|quanto custa|quanto cobram|voc[êe]s cobram|qual o valor|multa|deportaci[óo]n|expulsi[óo]n|denegad|denegaron|rechazad|rechazaron|notificaci[óo]n|citaci[óo]n|mi proceso|mi caso|plazo para (?:recurrir|salir|responder)|vencid[oa]|sin documentos|cu[áa]nto (cuesta|cobran|sale)|honorarios|deadline|expired|overstayed|how much (do you charge|is it))/i;
 
+/**
+ * PRAZO CURTO, DITO PELA PESSOA: o documento vence amanhã, esta semana, na semana que vem,
+ * em poucos dias; a notificação deu um prazo em dias.
+ *
+ * Em 02/12, num teste, "my Brazilian visa expires next week" foi respondido como qualquer
+ * dúvida — explicação genérica e "would you like me to arrange for them to contact you?",
+ * igual à de quem só quer entender as opções. É a lista URGENTE do prompt ("qualquer prazo
+ * que a pessoa diga estar correndo"), e o modelo não a reconheceu sozinho. Aqui ela é
+ * reconhecida no código, nos idiomas do atendimento.
+ *
+ * Só o prazo CURTO entra. "Vence em março" ou "mês que vem" é relógio do caso, vai para a
+ * ficha e para a triagem normal — tratar tudo como urgente faz o time parar de acreditar
+ * na palavra.
+ */
+const EM_POUCOS_DIAS = String.raw`(?:em|dentro de|daqui a|en|dentro de|in|within|dans)\s+(?:[1-9]|1[0-5]|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|quinze|dos|tres|cuatro|cinco|siete|ocho|nueve|diez|two|three|four|five|six|seven|eight|nine|ten|fifteen|deux|trois|quatre|cinq|sept|huit|neuf|dix|quinze)\s+(?:dias|d[íi]as|days|jours)`;
+export const PRAZO_CURTO = new RegExp(
+  [
+    // vence / expira / acaba … amanhã, hoje, esta semana, semana que vem, em N dias
+    String.raw`(?:vence|vencer[áa]?|vai vencer|expira|expirar|acaba|termina|se vence|se vencer[áa]|caduca|expires?|will expire|runs? out|ends?|expire|se termine)\s+(?:j[áa]\s+|ya\s+)?(?:amanh[ãa]|hoje|depois de amanh[ãa]|(?:nesta|esta|essa)\s+semana|(?:na\s+)?semana que vem|(?:na\s+)?pr[óo]xima semana|ma[ñn]ana|hoy|pasado ma[ñn]ana|esta semana|la (?:pr[óo]xima )?semana(?: que viene)?|tomorrow|today|this week|next week|demain|aujourd'hui|cette semaine|la semaine prochaine|${EM_POUCOS_DIAS})`,
+    // prazo / plazo / deadline de N dias, e "tenho N dias para"
+    String.raw`(?:prazo|plazo|deadline|d[ée]lai)\s+(?:de|of)\s+(?:[1-9]|1[0-5]|dez|quinze|diez|ten|fifteen|dix)\s+(?:dias|d[íi]as|days|jours)`,
+    String.raw`(?:tenho|tengo|i have|j'ai)\s+(?:s[óo]\s+|solo\s+|only\s+)?(?:[1-9]|1[0-5]|dez|diez|ten|dix)\s+(?:dias|d[íi]as|days|jours)\s+(?:para|pra|to|pour)`,
+    // notificação para deixar o país, com ou sem prazo escrito
+    String.raw`notifica[çc][ãa]o\s+(?:para|pra|de)\s+(?:deixar|sair)|notificaci[óo]n\s+(?:para|de)\s+(?:salir|abandonar)|notice to leave|ordre de quitter`,
+  ].join("|"),
+  "iu",
+);
+
 export const PEDIU_HUMANO =
   /\b(falar|conversar|atendimento)\s+com\s+(um[a]?\s+)?(atendente|humano|pessoa|algu[ée]m|respons[áa]vel|consultor|especialista|supervisor|gerente|vendedor|advogad[oa]|doutor[a]?)\b|\bme\s+(transfere|passa para)\b|\bquero\s+(um[a]?\s+)?(atendente|humano|consultor|advogad[oa]|especialista)\b|\bchama[r]?\s+(o|a)\s+(respons[áa]vel|advogad[oa])\b|(^|[^a-zà-ú])rob[ôo](?![a-zà-ú])|\b(hablar|conversar)\s+con\s+(un[a]?\s+)?(abogad[oa]|persona|alguien|humano|asesor|especialista|responsable)\b|\bquiero\s+(un[a]?\s+)?(abogad[oa]|persona|humano|asesor|especialista)\b|\b(speak|talk)\s+(to|with)\s+(a\s+)?(lawyer|attorney|human|person|someone|solicitor)\b/i;
 
@@ -64,6 +92,7 @@ export interface TransferGateResult {
 export function avaliarTransferencia(i: TransferGateInput): TransferGateResult {
   const texto = i.ultimaMensagem ?? "";
   if (EMERGENCIA.test(texto)) return { liberado: true, motivo: "risco à pessoa" };
+  if (PRAZO_CURTO.test(texto)) return { liberado: true, motivo: "prazo curto correndo" };
   if (PEDIU_HUMANO.test(texto)) return { liberado: true, motivo: "a pessoa pediu um humano" };
   if (QUER_CONTRATAR.test(texto)) return { liberado: true, motivo: "a pessoa quer contratar" };
   if (CLIENTE_DA_CASA.test(texto)) return { liberado: true, motivo: "já é cliente da casa" };
@@ -117,6 +146,7 @@ export function avaliarEncaminhamentoComercial(
 ): EncaminhamentoComercialResult {
   const texto = i.textoRecente ?? "";
   if (EMERGENCIA.test(texto)) return { liberado: true, motivo: "risco à pessoa" };
+  if (PRAZO_CURTO.test(texto)) return { liberado: true, motivo: "prazo curto correndo" };
   if (PEDIU_HUMANO.test(texto)) return { liberado: true, motivo: "a pessoa pediu um humano" };
   if (QUER_CONTRATAR.test(texto)) return { liberado: true, motivo: "a pessoa quer contratar — transbordo imediato" };
   if (CLIENTE_DA_CASA.test(texto)) return { liberado: true, motivo: "já é cliente da casa" };
@@ -163,7 +193,7 @@ export function avaliarEncaminhamentoComercial(
 // like to tell me more?" contavam como pedido de passar o contato — e no turno seguinte a
 // tool sumia e o prompt mandava "repetir a pergunta" que nunca tinha sido feita.
 export const PEDIDO_DE_CONFIRMACAO =
-  /\b(posso|poderia)\s+(pedir\s+(para|pra|que|ao|à|a)\s+(o\s+|a\s+|um\s+|uma\s+|nosso\s+|nossa\s+)?(time|equipe|advogad|algu[ée]m|eles|elas|especialista)|passar\s+(o\s+)?(seu|teu)\s+(contato|caso|n[úu]mero|atendimento)|passar\s+(o\s+)?(seu\s+)?(caso|contato)\s+(para|pro|ao)|encaminhar\s+(o\s+)?(seu\s+|o\s+)?(caso|contato|atendimento)|chamar\s+(algu[ée]m|o\s+time|a\s+equipe|um\s+advogad))\b|\bquer\s+que\s+(eu\s+)?(pe[çc]a|passe|encaminhe|chame)\b|\bvoc[êe]\s+quer\s+que\s+(o|a)\s+(time|equipe)\b|\bconfirma\s+(para|pra)\s+eu\b|\baguardo\s+(a\s+)?sua\s+confirma[çc][ãa]o\b|\bpuedo\s+(pedir\s+(a|al|que\s+(el|la|un|una|alguien|nuestro))|pasar|derivar|pasarte)\b|\bquieres\s+que\s+(les\s+)?(pida|pase|derive)\b|\bespero\s+tu\s+confirmaci[óo]n\b|\bme\s+confirmas\s+(si|que)\s+(puedo|quieres|te\s+pas|les\s+pas|lo\s+pas)|\bmay\s+i\s+(ask\s+(our|the|a|someone|them)|pass|have\s+(our|a|the|someone))\b|\bwould\s+you\s+like\s+(me\s+to\s+(pass|ask|connect|forward|share|refer)|(our\s+|a\s+|the\s+)?(team|lawyer|attorney|someone)\s+to)\b|\bshall\s+i\s+(ask|pass)\b|\bpuis-je\s+(demander|transmettre)\b/i;
+  /\b(posso|poderia)\s+(pedir\s+(para|pra|que|ao|à|a)\s+(o\s+|a\s+|um\s+|uma\s+|nosso\s+|nossa\s+)?(time|equipe|advogad|algu[ée]m|eles|elas|especialista)|passar\s+(o\s+)?(seu|teu)\s+(contato|caso|n[úu]mero|atendimento)|passar\s+(o\s+)?(seu\s+)?(caso|contato)\s+(para|pro|ao)|encaminhar\s+(o\s+)?(seu\s+|o\s+)?(caso|contato|atendimento)|chamar\s+(algu[ée]m|o\s+time|a\s+equipe|um\s+advogad))\b|\bquer\s+que\s+(eu\s+)?(pe[çc]a|passe|encaminhe|chame)\b|\bvoc[êe]\s+quer\s+que\s+(o|a)\s+(time|equipe)\b|\bconfirma\s+(para|pra)\s+eu\b|\baguardo\s+(a\s+)?sua\s+confirma[çc][ãa]o\b|\bpuedo\s+(pedir\s+(a|al|que\s+(el|la|un|una|alguien|nuestro))|pasar|derivar|pasarte)\b|\bquieres\s+que\s+(les\s+)?(pida|pase|derive)\b|\bespero\s+tu\s+confirmaci[óo]n\b|\bme\s+confirmas\s+(si|que)\s+(puedo|quieres|te\s+pas|les\s+pas|lo\s+pas)|\bmay\s+i\s+(ask\s+(our|the|a|someone|them)|pass|have\s+(our|a|the|someone))\b|\bwould\s+you\s+like\s+(me\s+to\s+(pass|ask|connect|forward|share|refer)|(our\s+|a\s+|the\s+)?(team|lawyer|attorney|someone)\s+to)\b|\bshall\s+i\s+(ask|pass)\b|\bpuis-je\s+(demander|transmettre)\b|\bwould\s+you\s+like\s+me\s+to\s+(arrange|have|get|set\s+up)\b|\b(do\s+you\s+want|shall|should)\s+(me\s+to\s+|i\s+)(arrange|connect|pass|forward|refer|ask)\b|\bi\s+can\s+(arrange|ask|connect|pass|forward|refer)\s+(for\s+)?(them|the\s+team|our\s+team|a\s+lawyer|someone|your\s+case)\b|\bse\s+(desejar|quiser|preferir)\s*,?\s+(eu\s+)?posso\s+(encaminhar|passar|pedir|chamar)\b|\bsi\s+(quieres|deseas|prefieres|lo\s+deseas)\s*,?\s+puedo\s+(pasar|derivar|pedir|enviar)\b|\b(voulez-vous|souhaitez-vous)\s+que\s+je\s+(transmette|demande|passe)\b/i;
 
 /**
  * A pessoa disse SIM?
@@ -242,6 +272,9 @@ export function avaliarConfirmacao(i: ConfirmacaoInput): ConfirmacaoResult {
   // A pressa vem primeiro. Prazo perdido custa o caso; confirmação custa uma frase.
   if (EMERGENCIA.test(recente)) {
     return { liberado: true, motivo: "risco à pessoa", confirmacaoPendente: false };
+  }
+  if (PRAZO_CURTO.test(recente)) {
+    return { liberado: true, motivo: "prazo curto correndo — encaminha sem esperar confirmação", confirmacaoPendente: false };
   }
   if (PEDIU_HUMANO.test(recente)) {
     return { liberado: true, motivo: "a pessoa pediu um humano", confirmacaoPendente: false };

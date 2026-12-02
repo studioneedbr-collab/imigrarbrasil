@@ -10,7 +10,10 @@ import { computeLeadScore } from "@/lib/agent/lead-score";
 import { executeTool } from "@/lib/agent/tools";
 import { classifyRouting } from "@/lib/agent/routing-net";
 import { avaliarImpasse } from "@/lib/agent/anti-loop";
-import { CLIENTE_DA_CASA, PEDIDO_DE_CONFIRMACAO, QUER_CONTRATAR, avaliarConfirmacao, avaliarTransferencia } from "@/lib/agent/transfer-gate";
+import { CLIENTE_DA_CASA, PEDIDO_DE_CONFIRMACAO, PEDIU_HUMANO, PRAZO_CURTO, QUER_CONTRATAR, avaliarConfirmacao, avaliarTransferencia, confirmou } from "@/lib/agent/transfer-gate";
+import { blocoDaConducao, conducaoDaOferta, ofertasSeguidas, semOfertaDeEncaminhamento } from "@/lib/agent/oferta-de-encaminhamento";
+import { PERGUNTOU_SE_E_PESSOA, blocoDaTransparencia, garantirTransparencia } from "@/lib/agent/transparencia";
+import { frasesForaDoIdioma, traduzirResposta } from "@/lib/agent/idioma-da-resposta";
 import { revisarTurno } from "@/lib/agent/verificador-de-saida";
 import { proximoAtendimento } from "@/lib/agent/expediente";
 import { capturarDadosDoLead, qualificacaoFaltando } from "@/lib/agent/lead-capture";
@@ -467,6 +470,11 @@ export async function respondToConversation(
       .join("  "),
   });
 
+  // QUANTAS VEZES SEGUIDAS ELA JÁ OFERECEU O ENCAMINHAMENTO. Ver oferta-de-encaminhamento.ts.
+  const ofertas = ofertasSeguidas(
+    rawMsgs.filter((m) => m.role === "assistant" && !m.content.startsWith("[sistema]")).map((m) => m.content),
+  );
+
   if (agenteContinuaComResponsavel(convBefore)) systemPrompt += BLOCO_COM_RESPONSAVEL;
 
   const blockTools =
@@ -482,7 +490,9 @@ export async function respondToConversation(
       : `\n\n════════ TRANSBORDO IMEDIATO — ELA QUER CONTRATAR ════════\nEla disse que quer contratar, começar, pagar ou que está pronta. Não prolongue a triagem, não faça o teste de intenção e não pergunte se pode encaminhar. Se ainda não sabe o nome dela, pergunte só isso junto do aviso. Chame transferir_para_humano NESTE turno e diga, no idioma dela, que está passando o atendimento agora para a equipe que dá continuidade, com o que ela já contou.`;
   }
 
-  if (!confirmacao.liberado) {
+  // Repetir a pergunta UMA vez. Na segunda oferta sem resposta, quem fala é o bloco de
+  // oferta já feita, mais abaixo — este mandaria repetir de novo.
+  if (!confirmacao.liberado && ofertas < 2) {
     systemPrompt +=
       `\n\n════════ VOCÊ PEDIU CONFIRMAÇÃO E ELA AINDA NÃO DISSE SIM ════════\nA sua última mensagem perguntou se pode passar o contato dela. O que veio agora não é um sim — é outra coisa que ela quis contar. Resposta que não responde à pergunta não é confirmação, e silêncio sobre a pergunta muito menos.\nEntão: acolha o que ela acabou de dizer, aproveite o dado se ele serve para a ficha, e repita a pergunta uma vez, de leve, no fim da mensagem. NÃO encaminhe e, principalmente, NÃO escreva que já encaminhou nem que ela concordou — dizer que ela confirmou quando ela não confirmou é o tipo de frase que faz alguém parar de contar o que importa.\nSe aparecer prazo processual correndo ou risco à pessoa, aí você passa na hora, sem esperar resposta — e diz isso com todas as letras ("vou passar o seu caso agora"), nunca como se ela tivesse autorizado.`;
   }
@@ -557,6 +567,23 @@ export async function respondToConversation(
         }ISTO É PANO DE FUNDO, NÃO ROTEIRO: responder ao que ela acabou de dizer vem sempre antes de descobrir o próximo item. O resto NÃO é a ordem das perguntas nem uma lista para despejar: é o que você precisa saber ao longo da conversa. Faça UMA pergunta por vez, na ordem que a conversa pedir, aproveitando o que a pessoa já contou sozinha, e comente algo útil entre uma coisa e outra. Se ela não quiser responder alguma, siga em frente sem insistir — inclusive o nome, que você pergunta UMA vez.\nNão segure o encaminhamento por causa desta lista: caso concreto, prazo correndo, situação irregular ou risco vão para o time jurídico mesmo com a lista pela metade.`;
   }
 
+  // PRAZO CURTO, OFERTA REPETIDA E NOME ANTES DA OFERTA — decididos no código, porque o
+  // prompt já dizia as três coisas e o modelo não seguiu (teste de 02/12). Só o prazo
+  // dito pela pessoa conta como urgente aqui: EMERGENCIA casa "Polícia Federal", que
+  // aparece em metade das conversas sem ser risco nenhum.
+  const conducao = conducaoDaOferta({
+    urgente: PRAZO_CURTO.test(ultimasDela),
+    transbordoDireto:
+      QUER_CONTRATAR.test(ultimasDela) || CLIENTE_DA_CASA.test(ultimasDela) || PEDIU_HUMANO.test(lastUserText),
+    disseSim: confirmou(lastUserText),
+    ofertas,
+    confirmacaoPendente: confirmacao.confirmacaoPendente,
+    temNome: !!knownLead?.contactName,
+    jaPerguntouONome,
+    atendimentoMigratorio: ehAtendimentoMigratorio,
+  });
+  systemPrompt += blocoDaConducao(conducao);
+
   // ─── MATERIAL OFICIAL (RAG) ───
   // O bloco entra POR ÚLTIMO, logo antes da chamada: é o que o modelo mais precisa ter
   // fresco quando decide a resposta. A recuperação é determinística e roda a todo turno
@@ -573,6 +600,15 @@ export async function respondToConversation(
   const identidade = (await getTrainingConfig().catch(() => null))?.identity;
   const nomeDaAgente = identidade?.agentName?.trim() || DEFAULT_IDENTITY.agentName;
   const empresa = identidade?.companyName?.trim() || DEFAULT_IDENTITY.companyName;
+  // "VOCÊ É UM ROBÔ?" Ver lib/agent/transparencia.ts.
+  const perguntouSeEPessoa = PERGUNTOU_SE_E_PESSOA.test(
+    rawMsgs
+      .slice(ultimoAssistente + 1)
+      .filter((m) => m.role === "user")
+      .map((m) => m.content)
+      .join("\n"),
+  );
+  if (perguntouSeEPessoa) systemPrompt += blocoDaTransparencia(empresa);
   const respostasDela = raw.filter((m) => m.role === "assistant").map((m) => m.content);
   const primeiraResposta = respostasDela.length === 0;
   const falasDeAgora = rawMsgs
@@ -837,6 +873,39 @@ export async function respondToConversation(
       });
   }
 
+  // A OFERTA REPETIDA SAI. O bloco do prompt pediu para não repetir; se veio assim mesmo,
+  // a frase da oferta é retirada. Nunca num turno que encaminhou: ali a frase é o aviso.
+  if (conducao === "oferta_ja_feita" && !transferred && PEDIDO_DE_CONFIRMACAO.test(reply)) {
+    const semOferta = semOfertaDeEncaminhamento(reply);
+    if (semOferta !== reply) {
+      reply = semOferta;
+      console.warn(`[oferta] retirei a oferta de encaminhamento repetida (conversa ${conversationId})`);
+    }
+  }
+
+  // A RESPOSTA INTEIRA NO IDIOMA DELA. Ver lib/agent/idioma-da-resposta.ts. Traduz (não
+  // reescreve), então vale em qualquer turno — inclusive no que encaminhou. Só com tempo:
+  // sem folga, sai a original, misturada, que ainda é melhor do que nada sair.
+  const idiomaDaResposta = idiomaDetectado ?? convBefore?.idioma ?? null;
+  const foraDoIdioma = frasesForaDoIdioma(reply, idiomaDaResposta);
+  if (foraDoIdioma.length && idiomaDaResposta) {
+    const folga = prazoDoTurno - Date.now();
+    const llm = folga > 6_000 ? await llmEmUso().catch(() => null) : null;
+    const traduzida = llm
+      ? await traduzirResposta({
+          llm,
+          resposta: reply,
+          idioma: idiomaDaResposta,
+          conversationId,
+          timeoutMs: Math.min(10_000, folga - 4_000),
+        })
+      : null;
+    if (traduzida) reply = traduzida;
+    console.warn(
+      `[idioma] resposta com ${foraDoIdioma.length} frase(s) fora do idioma (${idiomaDaResposta}) — ${traduzida ? "traduzida" : "saiu como estava"} (conversa ${conversationId})`,
+    );
+  }
+
   // A PRIMEIRA MENSAGEM DIZ O NOME, sempre. Depois do verificador, para nada o cortar.
   if (primeiraResposta) {
     reply = garantirApresentacao(reply, {
@@ -844,6 +913,11 @@ export async function respondToConversation(
       empresa,
       idioma: idiomaDetectado ?? convBefore?.idioma,
     });
+  }
+
+  // PERGUNTOU SE É GENTE: a resposta diz que é uma assistente virtual, com todas as letras.
+  if (perguntouSeEPessoa) {
+    reply = garantirTransparencia(reply, { idioma: idiomaDaResposta, empresa });
   }
 
   // CHEGOU MENSAGEM NOVA ENQUANTO A AGENTE ESCREVIA: esta resposta não sai e não entra no
