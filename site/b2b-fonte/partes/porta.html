@@ -1,0 +1,62 @@
+<div id="acesso" class="ac" hidden role="dialog" aria-modal="true" aria-labelledby="ac-titulo">
+  <div class="ac-card">
+    <img class="ac-logo" src="/marca/logotipo-branco-640.png" alt="Imigrar Brasil" width="168" height="47">
+    <div class="ac-marca">Imigrar Corporativo · Proposta exclusiva</div>
+    <h1 id="ac-titulo">Proposta comercial para a sua empresa</h1>
+    <p class="ac-sub">Identifique-se para acessar a proposta e simular o investimento da sua equipe.</p>
+    <form id="ac-form" novalidate>
+      <div class="ac-grade">
+        <div class="ac-campo largo">
+          <label for="ac-nome">Seu nome</label>
+          <input id="ac-nome" name="nome" autocomplete="name" required minlength="3" maxlength="120" placeholder="Nome completo">
+        </div>
+        <div class="ac-campo largo">
+          <label for="ac-inst">Empresa</label>
+          <input id="ac-inst" name="empresa" autocomplete="organization" required minlength="2" maxlength="160" placeholder="Razão social">
+        </div>
+        <div class="ac-campo">
+          <label for="ac-cnpj">CNPJ</label>
+          <input id="ac-cnpj" name="cnpj" inputmode="numeric" required maxlength="18" placeholder="00.000.000/0000-00">
+          <span class="ac-msg" aria-live="polite"></span>
+        </div>
+        <div class="ac-campo">
+          <label for="ac-cargo">Cargo ou função <small>(opcional)</small></label>
+          <input id="ac-cargo" name="cargo" autocomplete="organization-title" maxlength="80" placeholder="Ex.: RH, engenharia, jurídico">
+        </div>
+        <div class="ac-campo largo">
+          <label for="ac-fone">WhatsApp</label>
+          <div class="ac-tel">
+            <button type="button" class="ac-ddi" aria-haspopup="listbox" aria-expanded="false" aria-label="País do telefone">
+              <img alt="" width="22" height="16"><span class="ac-ddi-num">+55</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <input id="ac-fone" type="tel" inputmode="tel" autocomplete="tel-national" required placeholder="(00) 00000-0000">
+            <div class="ac-lista" hidden>
+              <input type="text" placeholder="Buscar país ou DDI" aria-label="Buscar país">
+              <div class="ac-paises" role="listbox" aria-label="Países"></div>
+            </div>
+          </div>
+          <input type="hidden" name="telefone">
+          <span class="ac-msg" aria-live="polite"></span>
+        </div>
+        <div class="ac-campo largo">
+          <label for="ac-email">E-mail</label>
+          <input id="ac-email" name="email" type="email" autocomplete="email" required maxlength="160" placeholder="voce@empresa.com.br">
+          <span class="ac-msg" aria-live="polite"></span>
+        </div>
+      </div>
+      <!-- Trava: deixa este formulário inválido para a medição; o aviso sai pelo formulário de entrada. -->
+      <input id="ac-trava" hidden tabindex="-1" aria-hidden="true">
+      <input class="ac-armadilha" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" class="ac-botao">Acessar a proposta
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+      <p class="ac-nota">Seus dados são usados apenas para o contato da Imigrar Brasil sobre esta proposta. <a href="/politica-de-privacidade/" target="_blank" rel="noopener">Política de privacidade</a>.</p>
+    </form>
+  </div>
+</div>
+<!-- Aviso de entrada pela medição da Studio Need: só a identificação. -->
+<form id="entrada-form" data-sn-track="orcamento-b2b" hidden aria-hidden="true">
+  <input type="hidden" name="nome"><input type="hidden" name="empresa"><input type="hidden" name="cnpj">
+  <input type="hidden" name="cargo"><input type="hidden" name="telefone"><input type="hidden" name="email">
+</form>

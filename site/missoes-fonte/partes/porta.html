@@ -3,7 +3,7 @@
     <img class="ac-logo" src="/marca/logotipo-branco-640.png" alt="Imigrar Brasil" width="168" height="47">
     <div class="ac-marca">Programa Imigrar Missões · Proposta exclusiva</div>
     <h1 id="ac-titulo">Proposta comercial para a sua instituição</h1>
-    <p class="ac-sub">Identifique-se e informe a senha enviada pela Imigrar Brasil para acessar a apresentação e simular o investimento da sua instituição.</p>
+    <p class="ac-sub">Identifique-se para acessar a apresentação e simular o investimento da sua instituição.</p>
     <form id="ac-form" novalidate>
       <div class="ac-grade">
         <div class="ac-campo largo">
@@ -45,11 +45,8 @@
           <span class="ac-msg" aria-live="polite"></span>
         </div>
       </div>
-      <div class="ac-campo largo ac-senha">
-        <label for="ac-senha">Senha de acesso</label>
-        <input id="ac-senha" type="password" autocomplete="off" placeholder="Senha enviada pela Imigrar Brasil">
-        <span class="ac-msg" aria-live="polite"></span>
-      </div>
+      <!-- Trava: deixa este formulário inválido para a medição; o aviso sai pelo formulário de entrada. -->
+      <input id="ac-trava" hidden tabindex="-1" aria-hidden="true">
       <input class="ac-armadilha" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <button type="submit" class="ac-botao">Acessar a proposta
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -58,7 +55,7 @@
     </form>
   </div>
 </div>
-<!-- Aviso de entrada pela medição da Studio Need: só a identificação, nunca a senha. -->
+<!-- Aviso de entrada pela medição da Studio Need: só a identificação. -->
 <form id="entrada-form" data-sn-track="orcamento-missoes" hidden aria-hidden="true">
   <input type="hidden" name="nome"><input type="hidden" name="instituicao"><input type="hidden" name="cnpj">
   <input type="hidden" name="cargo"><input type="hidden" name="telefone"><input type="hidden" name="email">

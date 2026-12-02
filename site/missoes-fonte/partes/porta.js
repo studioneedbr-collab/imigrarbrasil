@@ -1,11 +1,12 @@
 /* Porta da proposta do Programa Imigrar Missões (Studio Need).
- * A apresentação está cifrada (AES-GCM, chave tirada da senha por PBKDF2): sem a senha, o
- * conteúdo não existe na página, nem no código-fonte. Identificação + senha numa tela só.
- * Ao acertar: lead no CRM da Imigrar (/api/lead.php) e aviso pela medição da Studio Need. */
+ * Sem senha desde 01/12 (pedido da Imigrar): a apresentação continua cifrada (AES-GCM), mas a chave
+ * vem nesta página. Isso só tira o texto da proposta do código-fonte e dos robôs; quem abre é quem se
+ * identifica. Ao entrar: lead no CRM da Imigrar (/api/lead.php) e aviso pela medição da Studio Need. */
 (function () {
   "use strict";
   var PAISES = /*PAISES*/[];
   var COFRE = /*COFRE*/{};
+  var ABRE = /*ABRE*/"";
   var CHAVE = "imigrar-missoes-acesso", CHAVE_K = "imigrar-missoes-k";
   var acesso = document.getElementById("acesso");
   var form = document.getElementById("ac-form");
@@ -156,17 +157,14 @@
   });
 
 
-  var senha = document.getElementById("ac-senha");
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     var invalidos = campos.filter(function (el) { return !validarCampo(el); });
-    var campoSenha = senha.closest(".ac-campo"), msgSenha = campoSenha.querySelector(".ac-msg");
-    if (!senha.value) { campoSenha.classList.add("erro"); msgSenha.textContent = "Informe a senha que a Imigrar Brasil enviou."; invalidos.push(senha); }
     if (invalidos.length) { invalidos[0].focus(); return; }
     var botao = form.querySelector(".ac-botao"); botao.disabled = true;
     var rotulo = botao.firstChild.nodeValue; botao.firstChild.nodeValue = "Abrindo a proposta… ";
     var bitsGuardados;
-    chaveDaSenha(senha.value).then(function (bits) { bitsGuardados = bits; return abrirCofre(bits); }).then(function (html) {
+    chaveDaSenha(ABRE).then(function (bits) { bitsGuardados = bits; return abrirCofre(bits); }).then(function (html) {
       var d = new FormData(form);
       pessoa = {
         nome: String(d.get("nome")).trim(), instituicao: String(d.get("instituicao")).trim(),
@@ -175,7 +173,7 @@
         email: String(d.get("email")).trim(), quando: new Date().toISOString()
       };
       gravar(CHAVE, pessoa); gravar(CHAVE_K, b64de(bitsGuardados));
-      // Aviso pela medição: formulário próprio, só com a identificação (a senha nunca vai junto).
+      // Aviso pela medição: formulário próprio, só com a identificação.
       var f = document.getElementById("entrada-form");
       ["nome", "instituicao", "cnpj", "cargo", "telefone", "email"].forEach(function (k) { f.elements[k].value = pessoa[k]; });
       if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
@@ -191,18 +189,15 @@
       acesso.classList.add("saindo"); setTimeout(function () { mostrar(html); }, 180);
     }, function () {
       botao.disabled = false; botao.firstChild.nodeValue = rotulo;
-      campoSenha.classList.add("erro"); msgSenha.textContent = "Senha incorreta. Confira com a Imigrar Brasil.";
-      senha.select();
+      document.querySelector(".ac-sub").textContent = "Não foi possível abrir a proposta. Recarregue a página e tente de novo.";
     });
   });
-  senha.addEventListener("input", function () { var c = senha.closest(".ac-campo"); c.classList.remove("erro"); c.querySelector(".ac-msg").textContent = ""; });
   document.getElementById("entrada-form").addEventListener("submit", function (e) { e.preventDefault(); });
-  // O formulário visível não vai para a medição: ele tem a senha. checkValidity falso faz o
-  // sn-track ignorar este envio (o aviso sai pelo formulário de entrada, acima).
-  form.setAttribute("data-sn-ignorar", "1");
-  senha.setCustomValidity("conferir");
+  // O formulário visível não vai para a medição (o aviso sai pelo formulário de entrada, acima):
+  // checkValidity falso faz o sn-track ignorar este envio.
+  document.getElementById("ac-trava").setCustomValidity("conferir");
 
-  // Começo: quem já entrou neste aparelho, com a senha atual, vai direto.
+  // Começo: quem já se identificou neste aparelho vai direto.
   aplicarPais(PAISES[0]);
   if (!window.crypto || !crypto.subtle) {
     document.querySelector(".ac-sub").textContent = "Este navegador não abre a proposta. Use uma versão atual do Chrome, Safari, Edge ou Firefox.";

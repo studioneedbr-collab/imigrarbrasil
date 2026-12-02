@@ -14,7 +14,7 @@ volta a ver a porta.
 - `partes/interno.*`: botão "Gerar PDF do orçamento", logo na barra e aviso de celular em pé.
 - `partes/movel.*`: versão de celular e telas baixas (até 820 px de largura ou 500 px de altura), em rolagem
   vertical, com o mesmo texto e o mesmo simulador da apresentação (o PDF sai igual).
-- Montar (pede a senha duas vezes, sem mostrar): `cd missoes-fonte && python3 -I montar.py . ../public/missoes`
+- Montar (sem senha desde 01/12; a chave é sorteada e vai na porta): `cd missoes-fonte && python3 -I montar.py . ../public/missoes`
 
 Avisos: ao entrar, lead no CRM (`/api/lead.php`, origem "Orçamento Missões") e formulário `orcamento-missoes`
 na medição da Studio Need; ao gerar o PDF, formulário `orcamento-missoes-pdf` com a simulação. A senha nunca vai junto.
