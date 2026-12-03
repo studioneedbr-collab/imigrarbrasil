@@ -91,6 +91,10 @@ const schema = z.discriminatedUnion("acao", [
     etapaId: z.string().min(1).nullish(),
     /** Sem responsável, o dono do caso fica como está. */
     responsavelId: z.string().min(1).nullish(),
+    /** Só quando a etapa FECHA o caso: quanto foi contratado, em reais. */
+    valorContratado: z.number().nonnegative().max(100_000_000).optional(),
+    /** Só quando a etapa FECHA o caso: fechou sem contrato. O oposto de "esqueci de preencher". */
+    semValor: z.boolean().optional(),
     agente: z.enum(MODOS_DA_AGENTE).default("para"),
   }),
 ]);
@@ -242,20 +246,33 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
             { status: 400 },
           );
         }
-        // AGENDAR é a única mudança de situação que não pede mais nada. Proposta pede
-        // serviço e validade, fechar pede valor, perder pede motivo, e reabrir é decisão
-        // que se toma olhando o caso: essas continuam no quadro, onde há a pergunta.
+        // AGENDAR não pede mais nada. FECHAR pede o valor, e o diálogo pergunta — é o que
+        // deixa mandar um caso ao funil Jurídico (casos contratados, todas as etapas
+        // "fechado") direto da conversa. Proposta pede serviço e validade, perder pede
+        // motivo, e reabrir é decisão que se toma olhando o caso: essas continuam no quadro.
         const podeAgendar =
           etapa.status === "agendado" && (statusComDono === "em_atendimento" || statusComDono === "proposta_enviada") && temDono;
-        if (!podeAgendar) {
+        const podeFechar = etapa.status === "fechado" && statusComDono !== "perdido";
+        if (podeFechar) {
+          // Mesma regra de /api/leads/[id]/atendimento: campo em branco não distingue
+          // "fechou sem contrato" de "esqueceram de preencher", e a soma do mês mente.
+          if (input.valorContratado === undefined && !input.semValor) {
+            return NextResponse.json(
+              { error: `A etapa "${etapa.nome}" fecha o caso: diga quanto foi contratado — ou marque que fechou sem contrato.` },
+              { status: 400 },
+            );
+          }
+          statusFinal = "fechado";
+        } else if (!podeAgendar) {
           return NextResponse.json(
             {
               error: `A etapa "${etapa.nome}" muda a situação do caso (de "${ATENDIMENTO_LABEL[statusComDono]}" para "${ATENDIMENTO_LABEL[etapa.status]}"), e isso é feito no quadro do CRM. Escolha outra etapa aqui e mova o card por lá.`,
             },
             { status: 409 },
           );
+        } else {
+          statusFinal = "agendado";
         }
-        statusFinal = "agendado";
       }
     } else {
       etapa = etapaAoTrocarDeFunil(statusComDono, funil.id, etapas);
@@ -298,6 +315,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
         funilId: funil.id,
         etapaId: etapa.id,
         ...(statusFinal !== statusComDono ? { atendimentoStatus: statusFinal } : {}),
+        // `null` explícito quando fechou sem contrato: é um valor gravado, não um campo vazio.
+        ...(statusFinal === "fechado" && statusComDono !== "fechado"
+          ? { valorContratado: input.semValor ? null : input.valorContratado }
+          : {}),
       });
     }
     await registrarAcesso(
@@ -306,7 +327,13 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
       {
         tipo: "lead",
         id: lead.id,
-        detalhe: `${funil.nome} · ${etapa.nome}${destino ? ` · responsável: ${destino.nome}` : ""}${existente ? "" : " · lead criado"}`,
+        detalhe: `${funil.nome} · ${etapa.nome}${destino ? ` · responsável: ${destino.nome}` : ""}${existente ? "" : " · lead criado"}${
+          statusFinal === "fechado" && statusComDono !== "fechado"
+            ? input.semValor
+              ? " · fechado sem contrato"
+              : ` · contratado R$ ${(input.valorContratado ?? 0).toFixed(2)}`
+            : ""
+        }`,
       },
       req,
     );

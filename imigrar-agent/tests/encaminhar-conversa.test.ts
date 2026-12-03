@@ -207,17 +207,45 @@ describe("criar o lead e mandar para um funil do CRM", () => {
     expect((await repo.getConversation(c.id))?.assumedBy ?? null).toBeNull();
   });
 
-  it("etapa que pede dados (fechado) e etapa de outro funil são recusadas", async () => {
+  it("etapa que pede dados (proposta) e etapa de outro funil são recusadas", async () => {
     await entrar(await pessoa("Quem Clica"));
     const { funil } = await funilComercial();
-    const fechado = await repo.criarEtapa({ funilId: funil.id, nome: "Contrato", status: "fechado", ordem: 2 });
+    const proposta = await repo.criarEtapa({ funilId: funil.id, nome: "Proposta", status: "proposta_enviada", ordem: 2 });
     const outro = await funilComercial();
     const c = await conversa();
-    const r1 = await pedir(c.id, { acao: "crm", funilId: funil.id, etapaId: fechado.id });
+    const r1 = await pedir(c.id, { acao: "crm", funilId: funil.id, etapaId: proposta.id });
     expect(r1.status).toBe(409);
     expect((await r1.json()).error).toContain("quadro do CRM");
     expect((await pedir(c.id, { acao: "crm", funilId: funil.id, etapaId: outro.nova.id })).status).toBe(400);
     expect(await repo.getLeadByConversation(c.id)).toBeNull();
+  });
+
+  // O FUNIL JURÍDICO: casos já contratados, todas as etapas "fechado". Com o fechado
+  // travado, nenhuma etapa dele podia ser escolhida da conversa (relato de 03/12).
+  it("etapa que fecha o caso: pede o valor, e com ele (ou 'sem contrato') o caso entra fechado", async () => {
+    await entrar(await pessoa("Quem Clica"));
+    const juridico = await repo.criarFunil({ nome: `Jurídico ${++n}` });
+    const analise = await repo.criarEtapa({ funilId: juridico.id, nome: "Análise documental", status: "fechado", ordem: 0 });
+    await repo.criarEtapa({ funilId: juridico.id, nome: "Protocolo", status: "fechado", ordem: 1 });
+
+    const c = await conversa();
+    const semValor = await pedir(c.id, { acao: "crm", funilId: juridico.id, etapaId: analise.id });
+    expect(semValor.status).toBe(400);
+    expect((await semValor.json()).error).toContain("quanto foi contratado");
+    expect(await repo.getLeadByConversation(c.id)).toBeNull();
+
+    const ok = await pedir(c.id, { acao: "crm", funilId: juridico.id, etapaId: analise.id, valorContratado: 3500 });
+    expect(ok.status).toBe(200);
+    expect(await repo.getLeadByConversation(c.id)).toMatchObject({
+      funilId: juridico.id,
+      etapaId: analise.id,
+      atendimentoStatus: "fechado",
+      valorContratado: 3500,
+    });
+
+    const c2 = await conversa();
+    expect((await pedir(c2.id, { acao: "crm", funilId: juridico.id, etapaId: analise.id, semValor: true })).status).toBe(200);
+    expect(await repo.getLeadByConversation(c2.id)).toMatchObject({ atendimentoStatus: "fechado", valorContratado: null });
   });
 
   it("etapa automática segue a mesma regra: sem etapa para a situação do caso, recusa", async () => {

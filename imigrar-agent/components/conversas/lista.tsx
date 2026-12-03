@@ -26,6 +26,7 @@ import { atividadeDaConversa } from "@/lib/dashboard/periodo";
 import { NEW_MESSAGE_EVENT } from "@/components/dashboard/new-message-alerts";
 import type { Conversation, ConversationStatus } from "@/lib/domain/types";
 import { EscolhaDaAgente } from "@/components/conversas/escolha-da-agente";
+import { valorEmReais } from "@/components/crm/movimento";
 import type { ModoDaAgente } from "@/lib/crm/agente-na-transferencia";
 import type { LeadVerdict } from "@/lib/agent/lead-score";
 
@@ -73,8 +74,14 @@ interface OpcoesDeEncaminhar {
   } | null;
 }
 
-/** Situações em que o caso só entra pelo quadro do CRM, onde há a pergunta que elas pedem. */
-const SO_PELO_QUADRO = new Set(["proposta_enviada", "fechado", "perdido"]);
+/**
+ * Situações em que o caso só entra pelo quadro do CRM, onde há a pergunta que elas pedem.
+ *
+ * "Fechado" saiu daqui: o funil Jurídico (casos já contratados) tem TODAS as etapas como
+ * "fechado", e com ela travada nenhuma etapa dele podia ser escolhida — o seletor ficava
+ * inteiro apagado. Fechar pede uma coisa só, o valor contratado, e o diálogo pergunta.
+ */
+const SO_PELO_QUADRO = new Set(["proposta_enviada", "perdido"]);
 
 const seletorDoDialogo =
   "mt-1.5 w-full rounded-xl border border-ib-line bg-white px-3 py-2.5 text-sm text-ib-ink focus:border-ib-mar focus:outline-none focus:ring-2 focus:ring-ib-mar/20";
@@ -152,6 +159,9 @@ export function ListaDeConversas({ ambiente = "producao" }: { ambiente?: "produc
   // responsável = não mexer em quem é o dono.
   const [etapaEscolhida, setEtapaEscolhida] = useState("");
   const [responsavelEscolhido, setResponsavelEscolhido] = useState("");
+  // Só quando a etapa escolhida FECHA o caso: quanto foi contratado, ou que não houve contrato.
+  const [valorContratado, setValorContratado] = useState("");
+  const [semContrato, setSemContrato] = useState(false);
   const [agente, setAgente] = useState<ModoDaAgente>("para");
   const [enviando, setEnviando] = useState(false);
   const [erroNoDialogo, setErroNoDialogo] = useState<string | null>(null);
@@ -177,6 +187,8 @@ export function ListaDeConversas({ ambiente = "producao" }: { ambiente?: "produc
     setEscolha("");
     setEtapaEscolhida("");
     setResponsavelEscolhido("");
+    setValorContratado("");
+    setSemContrato(false);
     setAgente("para");
     setErroNoDialogo(null);
     try {
@@ -208,11 +220,20 @@ export function ListaDeConversas({ ambiente = "producao" }: { ambiente?: "produc
     }
   }
 
+  // A etapa escolhida muda o caso para "fechado"? Então o diálogo pergunta o valor.
+  const etapaDoDialogo = opcoes?.etapas.find((e) => e.id === etapaEscolhida);
+  const fechaOCaso = etapaDoDialogo?.status === "fechado" && (opcoes?.lead?.status ?? "novo") !== "fechado";
+
   async function confirmarEncaminhar() {
     if (!encaminhando || !escolha) return;
+    const { tipo, conversa } = encaminhando;
+    const valor = valorEmReais(valorContratado);
+    if (tipo === "crm" && fechaOCaso && !semContrato && valor === null) {
+      setErroNoDialogo("Esta etapa fecha o caso: diga quanto foi contratado — ou marque que fechou sem contrato.");
+      return;
+    }
     setEnviando(true);
     setErroNoDialogo(null);
-    const { tipo, conversa } = encaminhando;
     try {
       const res = await fetch(`/api/conversations/${conversa.id}/encaminhar`, {
         method: "POST",
@@ -225,6 +246,7 @@ export function ListaDeConversas({ ambiente = "producao" }: { ambiente?: "produc
                 funilId: escolha,
                 etapaId: etapaEscolhida || undefined,
                 responsavelId: responsavelEscolhido || undefined,
+                ...(fechaOCaso ? (semContrato ? { semValor: true } : { valorContratado: valor ?? undefined }) : {}),
                 agente,
               },
         ),
@@ -865,7 +887,14 @@ export function ListaDeConversas({ ambiente = "producao" }: { ambiente?: "produc
                       onChange={(e) => {
                         setEscolha(e.target.value);
                         // A etapa é do funil: trocou o funil, a escolhida deixa de existir.
-                        setEtapaEscolhida("");
+                        // Funil sem etapa para a situação do caso (o Jurídico, todo de
+                        // contratados) não tem "automática" que sirva: já vem a primeira.
+                        const doFunil = opcoes.etapas.filter((x) => x.funilId === e.target.value);
+                        const status = opcoes.lead?.status ?? "novo";
+                        const temAMesma = doFunil.some((x) => x.status === status);
+                        setEtapaEscolhida(
+                          temAMesma ? "" : doFunil.find((x) => !SO_PELO_QUADRO.has(x.status) || x.status === status)?.id ?? "",
+                        );
                       }}
                       className={seletorDoDialogo}
                     >
@@ -914,6 +943,31 @@ export function ListaDeConversas({ ambiente = "producao" }: { ambiente?: "produc
                         })}
                     </select>
                   </label>
+                  {fechaOCaso ? (
+                    <div className="rounded-xl border border-ib-line bg-ib-mar/[0.03] px-3 py-2.5">
+                      <label className="block">
+                        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-ib-slate">
+                          Quanto foi contratado?
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="R$ 0,00"
+                          value={valorContratado}
+                          disabled={semContrato}
+                          onChange={(e) => setValorContratado(e.target.value)}
+                          className={`${seletorDoDialogo} disabled:opacity-50`}
+                        />
+                      </label>
+                      <label className="mt-2 flex items-center gap-2 text-xs text-ib-slate">
+                        <input type="checkbox" checked={semContrato} onChange={(e) => setSemContrato(e.target.checked)} />
+                        Fechou sem contrato (sem valor)
+                      </label>
+                      <span className="mt-1.5 block text-xs text-ib-slate">
+                        Esta etapa conta como caso fechado — o valor entra na soma do mês.
+                      </span>
+                    </div>
+                  ) : null}
                   <label className="block">
                     <span className="text-xs font-semibold uppercase tracking-[0.08em] text-ib-slate">Responsável</span>
                     <select
