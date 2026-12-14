@@ -37,7 +37,7 @@ describe("o corte mantém a primeira pergunta e derruba as seguintes", () => {
   });
 
   it("mensagem sem pergunta nenhuma passa intacta", () => {
-    const original = "Anotei aqui, Gustavo. Vou ver o que consigo levantar sobre isso.";
+    const original = "Anotei aqui, Gustavo. Isso fica registrado para o time jurídico.";
     expect(revisarTurno(original, semEncaminhamento).texto).toBe(original);
   });
 

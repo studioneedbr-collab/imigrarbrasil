@@ -1,3 +1,4 @@
+import { pediuServico } from "@/lib/agent/enxuto";
 // FREIO DE ENCAMINHAMENTO.
 //
 // Num atendimento comercial este portão existia para EVITAR o encaminhamento precoce.
@@ -97,6 +98,7 @@ export function avaliarTransferencia(i: TransferGateInput): TransferGateResult {
   if (QUER_CONTRATAR.test(texto)) return { liberado: true, motivo: "a pessoa quer contratar" };
   if (CLIENTE_DA_CASA.test(texto)) return { liberado: true, motivo: "já é cliente da casa" };
   if (CASO_JURIDICO.test(texto)) return { liberado: true, motivo: "caso que exige advogado" };
+  if (pediuServico(texto)) return { liberado: true, motivo: "pediu um trabalho do serviço (lista, modelo, inscrição)" };
   if (i.userTurns < 2) {
     return { liberado: false, motivo: "primeira mensagem, sem nenhum sinal de caso concreto" };
   }

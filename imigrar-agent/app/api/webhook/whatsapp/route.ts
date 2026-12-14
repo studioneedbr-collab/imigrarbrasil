@@ -486,7 +486,9 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ ok: true });
         }
         try {
-          const { reply, buttons } = await respondToConversation(conv.id, { sombra: true });
+          const { reply, buttons, calada } = await respondToConversation(conv.id, { sombra: true });
+          // "ok", "obrigado": a agente não responderia — não há rascunho para decidir.
+          if (calada) return NextResponse.json({ ok: true });
           await repo.criarRascunho({
             conversationId: conv.id,
             messageId: lastUser?.id ?? null,
@@ -527,7 +529,7 @@ export async function POST(req: NextRequest) {
     // A MESMA PERGUNTA DO AGRUPAMENTO, FEITA DE NOVO NO FIM. A espera acima só cobre os
     // primeiros segundos; a mensagem que chega enquanto o modelo escreve fazia a pessoa
     // receber duas respostas seguidas, a primeira sem ter lido a segunda mensagem dela.
-    const { reply, toolCalls, buttons, descartada } = await respondToConversation(conv.id, {
+    const { reply, toolCalls, buttons, descartada, calada } = await respondToConversation(conv.id, {
       inicio: chegouEm,
       aindaVale: async () => {
         if (!body.messageId) return true;
@@ -536,7 +538,7 @@ export async function POST(req: NextRequest) {
       },
     });
     if (descartada) {
-      console.log("[webhook:diag] saída: cedeu depois de gerar (chegou msg mais nova)");
+      console.log(calada ? "[webhook:diag] saída: só concordância, sem resposta" : "[webhook:diag] saída: cedeu depois de gerar (chegou msg mais nova)");
       return NextResponse.json({ ok: true });
     }
     console.log("[webhook:diag] reply len", reply.length, "tools", toolCalls.length, "botoes", buttons?.length ?? 0);

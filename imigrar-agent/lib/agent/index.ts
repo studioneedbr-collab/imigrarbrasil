@@ -29,6 +29,7 @@ import { conduzirComLlm, semNotaInterna } from "@/lib/agent/conducao";
 import { faltaAbertura, lerAberturaComLlm, patchDaLeitura } from "@/lib/agent/leitura-da-ficha";
 import { instrucaoDeReescrita, perguntasRepetidas, semAsPerguntasRepetidas } from "@/lib/agent/pergunta-repetida";
 import { AGENT_TOOLS } from "@/lib/agent/tools";
+import { BLOCO_PEDIU_SERVICO, deveFicarCalada, pediuServico, semNomeComoVocativo } from "@/lib/agent/enxuto";
 import type { ConversationStatus, Lead, LeadSetor } from "@/lib/domain/types";
 
 /**
@@ -53,6 +54,12 @@ const MAXIMO_DE_PERGUNTAS_SEGUIDAS = 3;
 const LEITURAS_DA_ABERTURA = 8;
 
 export interface ProcessResult {
+  /**
+   * A agente decidiu NÃO responder: tudo o que a pessoa mandou foi "ok", "tá bom",
+   * "obrigado", "fico no aguardo". Vem junto com `descartada` (nada gravado, nada
+   * enviado). Ver lib/agent/enxuto.ts.
+   */
+  calada?: boolean;
   /**
    * A resposta foi escrita mas NÃO VALE MAIS: chegou mensagem nova da pessoa enquanto a
    * agente pensava. Nada foi gravado no histórico e nada deve ser enviado — quem responde
@@ -378,6 +385,30 @@ export async function respondToConversation(
   const ultimaRespostaDoAgente =
     [...rawMsgs].reverse().find((m) => m.role === "assistant")?.content ?? "";
 
+  // "OK", "TÁ BOM", "FICO NO AGUARDO": NÃO HÁ O QUE RESPONDER. Na conversa da Ivanete
+  // (12/12) cada um desses virou mais um parágrafo ("agradeço sua paciência, estou
+  // finalizando..."), oito vezes. Decidido antes do modelo: não custa chamada nenhuma.
+  // A exceção é a pergunta de encaminhamento pendente — ali "ok" é o sim.
+  {
+    const ultimaDela = rawMsgs.map((m) => m.role).lastIndexOf("assistant");
+    const falasDesdeEla = rawMsgs.slice(ultimaDela + 1).filter((m) => m.role === "user").map((m) => falaDaPessoa(m.content));
+    if (
+      deveFicarCalada({
+        falasDeAgora: falasDesdeEla,
+        ultimaRespostaDoAgente: ultimaRespostaDoAgente.startsWith("[sistema]") ? "" : ultimaRespostaDoAgente,
+        pediuConfirmacao: PEDIDO_DE_CONFIRMACAO.test(ultimaRespostaDoAgente),
+      })
+    ) {
+      console.log(`[agent] só concordância ("${falasDesdeEla.join(" / ").slice(0, 60)}"): sem resposta (conversa ${conversationId})`);
+      // A reabertura lá em cima passou a conversa para "ativa"; sem resposta, ela continua
+      // esperando a pessoa, como estava.
+      if (!opts.sombra && convBefore && convBefore.status !== "active") {
+        await repo.updateConversationStatus(conversationId, convBefore.status === "inactive" ? "waiting" : convBefore.status).catch(() => {});
+      }
+      return { reply: "", toolCalls: [], status: convBefore?.status ?? "waiting", descartada: true, calada: true };
+    }
+  }
+
   // O DOSSIÊ NÃO DEPENDE DO MODELO LEMBRAR DA TOOL. Quando o DeepSeek não chama
   // registrar_dados_lead — e ele esquece direto —, o painel ficava em "Coletando…"
   // enquanto a pessoa já tinha dito a nacionalidade, onde está e o que precisa. Aqui a
@@ -484,6 +515,10 @@ export async function respondToConversation(
   // determinístico. Sem este bloco o modelo seguia a entrevista e o teste de intenção com
   // quem já tinha dito "estou pronto" (27/11: nove "deseja que eu encaminhe?").
   const ultimasDela = rawMsgs.filter((m) => m.role === "user").slice(-3).map((m) => m.content).join("  ");
+  // PEDIU LISTA, MODELO OU INSCRIÇÃO: é o serviço, e o serviço é do time jurídico.
+  // Ver lib/agent/enxuto.ts — a conversa da Ivanete (12/12).
+  const pediuOServico = pediuServico(ultimasDela) && !QUER_CONTRATAR.test(ultimasDela) && !CLIENTE_DA_CASA.test(ultimasDela);
+  if (pediuOServico) systemPrompt += BLOCO_PEDIU_SERVICO;
   if (QUER_CONTRATAR.test(ultimasDela) || CLIENTE_DA_CASA.test(ultimasDela)) {
     systemPrompt += CLIENTE_DA_CASA.test(ultimasDela)
       ? `\n\n════════ ESTA PESSOA JÁ É CLIENTE DA IMIGRAR BRASIL ════════\nEla fala de boleto, parcela, pagamento ou do advogado que já cuida dela. NÃO faça triagem de lead novo (nome, nacionalidade, onde está) nem o teste de intenção. Responda o que ela perguntou, se for geral; o que for do processo ou do pagamento dela, diga que está passando agora para o responsável, e chame transferir_para_humano neste turno.`
@@ -904,6 +939,13 @@ export async function respondToConversation(
     console.warn(
       `[idioma] resposta com ${foraDoIdioma.length} frase(s) fora do idioma (${idiomaDaResposta}) — ${traduzida ? "traduzida" : "saiu como estava"} (conversa ${conversationId})`,
     );
+  }
+
+  // O NOME DELA NÃO ABRE TODA MENSAGEM ("Ivanete, ...", "Perfeito, Ivanete."). Só depois
+  // da primeira: a saudação pelo nome é a da abertura. Ver lib/agent/enxuto.ts.
+  if (!primeiraResposta && knownLead?.contactName) {
+    const semVocativo = semNomeComoVocativo(reply, knownLead.contactName);
+    if (semVocativo.trim().length >= 2) reply = semVocativo;
   }
 
   // A PRIMEIRA MENSAGEM DIZ O NOME, sempre. Depois do verificador, para nada o cortar.

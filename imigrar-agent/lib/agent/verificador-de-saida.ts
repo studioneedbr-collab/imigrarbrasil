@@ -231,6 +231,61 @@ export function prometeEnvio(frase: string): boolean {
   return PROMETE_ENVIO.some((re) => re.test(t));
 }
 
+// ─── "VOU REUNIR A LISTA" / "ESTOU ORGANIZANDO" ───
+//
+// A irmã da promessa de documento, e mais traiçoeira porque não cita documento nenhum.
+// Na conversa da Ivanete (12/12) a agente prometeu "reunir as opções de instituições e
+// escolas da Paraíba" e um "modelo de carta-convite", e depois repetiu "estou finalizando
+// as informações" a cada "ok" — oito vezes. Ela não pesquisa, não monta e não finaliza
+// nada; quem faz isso é o time jurídico, e é serviço pago.
+//
+// O QUE NÃO É CORTADO: frase que fala do time ("posso pedir para o time jurídico..."), que
+// é o encaminhamento — o caminho certo para esse pedido.
+
+const PROMETE_TRABALHO: RegExp[] = [
+  // "vou preparar", "posso buscar", "posso ajudar a organizar", "estou finalizando"
+  /\b(vou|irei|vamos|posso|podemos|consigo|ja vou|estou|estamos|sigo|continuo)\s+(te\s+|lhe\s+|voce\s+)?(ajudar\s+(a\s+|com\s+)?)?(preparar|reunir|organizar|pesquisar|buscar|levantar|montar|elaborar|identificar|procurar|listar|finalizar|separar|encontrar|localizar|providenciar|redigir|detalhar|cuidando|organizando|reunindo|preparando|finalizando|pesquisando|levantando|montando|buscando|separando|verificando|cuidar)\b/,
+  // "posso iniciar essa busca", "posso incluir as escolas", "quer que eu envie esse modelo?"
+  /\b(posso|vou|podemos|vamos)\s+(te\s+|lhe\s+)?(iniciar|fazer|incluir|enviar|mandar|compartilhar|passar)\b[^.!?]{0,50}\b(busca|pesquisa|lista|modelo|opcoes|instituic\w*|escolas?|faculdades?|contatos?)\b/,
+  /\b(gostaria|quer|deseja|prefere)\s+que\s+eu\s+(procure|pesquise|busque|fizesse|faca|envie|mande|prepare|monte|organize|liste|inclua|levante|reuna|elabore)\b/,
+  // "posso ajudar a orientar como elaborar essa carta"
+  /\b(ajudar|orientar)\b[^.!?]{0,30}\b(elaborar|redigir|montar|preparar|escrever)\s+(essa|esta|a|o|um|uma|sua)\s+(carta|modelo|documento|declarac\w*)/,
+  // "assim que estiver pronto", "em breve envio a lista"
+  /\bassim que (estiver|tiver|ficar|eu tiver|terminar)\b/,
+  /\bem breve,?\s+(te\s+)?(envio|mando|terei|trago|retorno)\b/,
+  // es
+  /\b(voy a|puedo|podemos|vamos a|estoy|estamos)\s+(ayudarte a\s+)?(preparar|reunir|organizar|buscar|investigar|armar|elaborar|identificar|preparando|organizando|buscando|reuniendo|terminando)\b/,
+  /\ben cuanto (este|tenga) (lista|listo)\b/,
+  // en
+  /\b(i|we)\s*('ll| will| can| am going to| are going to|'m| am| are)\s+(help\s+(you\s+)?)?(prepare|put together|research|compile|look up|gather|organi[sz]e|preparing|putting together|compiling|gathering|organi[sz]ing|finali[sz]ing)\b/,
+];
+
+/** Frases de enchimento que só ocupam lugar ("agradeço sua paciência", "estou à disposição"). */
+const ENCHIMENTO: RegExp[] = [
+  /\b(agradeco|obrigad[oa] pela|obrigad[oa] por)\s+(a\s+)?(sua\s+)?(paciencia|compreensao|espera)\b/,
+  /\b(estou|sigo|fico|continuo)\s+(a|à)\s+disposicao\b/,
+  /\bse (surgir|tiver|precisar de)\s+(alguma|qualquer|mais alguma)?\s*(duvida|coisa|algo)\b/,
+  /\bposso (ajudar|adiantar|te ajudar)\s+(com|em)\s+mais\s+(alguma|algo)\b/,
+  /\bentendo que (esta|voce esta) aguardando\b/,
+  /\b(agradezco|gracias por)\s+(tu|su)\s+(paciencia|comprension)\b/,
+  /\bthank(s| you) for your (patience|understanding)\b/,
+];
+
+const FALA_DO_TIME = /\b(time|equipe|juridico|advogad|especialista|equipo|abogad|team|lawyer)/;
+
+/** A frase promete um trabalho que a agente não faz (pesquisa, lista, modelo)? */
+export function prometeTrabalho(frase: string): boolean {
+  const t = normalizar(frase);
+  if (FALA_DO_TIME.test(t)) return false;
+  return PROMETE_TRABALHO.some((re) => re.test(t));
+}
+
+/** A frase é só enchimento? */
+export function ehEnchimento(frase: string): boolean {
+  const t = normalizar(frase);
+  return ENCHIMENTO.some((re) => re.test(t));
+}
+
 // ─── UMA PERGUNTA POR MENSAGEM ───
 //
 // O prompt sempre disse "UMA pergunta por vez, nunca duas". Numa conversa real de 28/08 a
@@ -298,20 +353,21 @@ export function revisarTurno(
   // nenhuma e a conversa morre ali.
   // `prometeEnvio` não depende de `encaminhou`: a Ana não produz documento em situação
   // nenhuma, nem antes nem depois de o caso ir para o time.
-  const sobreviventes = frases.filter(
-    (f) =>
-      !f.trim() ||
-      !(qualificaSituacao(f) || prometeEnvio(f) || (!opts.encaminhou && anunciaEncaminhamento(f))),
-  );
+  const proibidaPorSi = (f: string) =>
+    qualificaSituacao(f) ||
+    prometeEnvio(f) ||
+    prometeTrabalho(f) ||
+    (!opts.encaminhou && anunciaEncaminhamento(f));
+  // O ENCHIMENTO SÓ SAI SE SOBRAR CONVERSA. Numa despedida ("fico à disposição, é só
+  // chamar") ele é a mensagem inteira, e cortá-lo deixava só o emoji.
+  const temConteudo = frases.some((f) => /\p{L}/u.test(f) && !proibidaPorSi(f) && !ehEnchimento(f));
+  const cortavel = (f: string) => proibidaPorSi(f) || (temConteudo && ehEnchimento(f));
+  const sobreviventes = frases.filter((f) => !f.trim() || !cortavel(f));
   const excedentes = new Set(perguntasExcedentes(sobreviventes).map((i) => sobreviventes[i]));
 
   const mantidas = frases.filter((f) => {
     if (!f.trim()) return true;
-    const proibida =
-      qualificaSituacao(f) ||
-      prometeEnvio(f) ||
-      (!opts.encaminhou && anunciaEncaminhamento(f)) ||
-      excedentes.has(f);
+    const proibida = cortavel(f) || excedentes.has(f);
     if (proibida) {
       cortes.push(f.trim());
       return false;
