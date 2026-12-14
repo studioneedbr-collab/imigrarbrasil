@@ -192,8 +192,16 @@ p { margin: 0 0 1em; }
 .numeros strong { display: block; font: 800 clamp(1.7rem, 3vw, 2.3rem)/1.1 var(--f-titulo); color: var(--carimbo); }
 .numeros span { display: block; font-size: .92rem; line-height: 1.35; color: var(--slate); max-width: 11ch; }
 .hero-img { width: 100%; max-width: 620px; justify-self: end; filter: drop-shadow(0 30px 40px rgb(18 51 92 / .18)); }
-.parceiros { border-block: 1px solid var(--line); padding: 28px 0; background: #fff; }
-.parceiros p { text-align: center; font-size: .82rem; letter-spacing: .1em; text-transform: uppercase; color: var(--slate); font-weight: 600; margin: 0 0 18px; }
+.credenciais { border-block: 1px solid var(--line); padding: 26px 0; background: #fff; }
+.credenciais-lista { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 32px; margin: 0 auto; list-style: none; }
+.credenciais-lista li { display: flex; align-items: center; gap: 14px; }
+.credenciais-lista .ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: rgb(0 150 135 / .1); color: var(--selo); }
+.credenciais-lista .ico svg { width: 22px; height: 22px; }
+.credenciais-lista strong { display: block; font: 700 1rem/1.3 var(--f-titulo); color: var(--carimbo); }
+.credenciais-lista span:not(.ico), .credenciais-lista a { font-size: .9rem; color: var(--slate); }
+.credenciais-lista a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.credenciais-lista a:hover { color: var(--mar); }
+@media (max-width: 900px) { .credenciais-lista { grid-template-columns: 1fr; max-width: 460px; } }
 @media (max-width: 900px) {
   .hero-in { grid-template-columns: 1fr; }
   .hero-img { justify-self: center; order: -1; max-width: 420px; }
@@ -459,17 +467,13 @@ p { margin: 0 0 1em; }
 .dobra-botao[hidden] { display: none; }
 .secao-casa .dobra-botao { background: transparent; color: #fff; border-color: rgb(255 255 255 / .3); }
 
-/* ── carrossel infinito (depoimentos, parceiros) ─────────── */
+/* ── carrossel infinito (depoimentos) ─────────── */
 .esteira { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
 .esteira-trilho { display: flex; width: max-content; gap: var(--vao, 24px); animation: esteira var(--duracao, 60s) linear infinite; }
 .esteira-reverso .esteira-trilho { animation-direction: reverse; }
 @keyframes esteira { to { transform: translateX(calc(-50% - var(--vao, 24px) / 2)); } }
 .esteira .depo { width: min(440px, 82vw); flex: none; transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
 .esteira .depo:hover { transform: translateY(-6px); box-shadow: var(--sombra-g); border-color: transparent; }
-.esteira-logos .esteira-trilho { align-items: center; }
-.esteira-logos li { flex: none; width: clamp(110px, 12vw, 150px); }
-.esteira-logos img { width: 100%; height: auto; mix-blend-mode: multiply; filter: grayscale(1); opacity: .7; transition: filter .35s, opacity .35s, transform .35s; }
-.esteira-logos img:hover { filter: none; opacity: 1; transform: scale(1.08); }
 
 /* ── aparecer ao rolar ─────────────────────────────────── */
 .js [data-revelar] { opacity: 0; transform: translateY(26px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); transition-delay: var(--atraso, 0s); }

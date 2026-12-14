@@ -1,0 +1,27 @@
+---
+// Faixa logo abaixo do hero. Só fatos que a empresa comprova (registro, advogado,
+// endereço) — nada de logo de terceiro: a esteira de "parceiros" com USP e outros saiu
+// em 12/2026 a pedido do Walter, porque não eram parcerias.
+import { SITE, CARGOS } from "../config";
+import { ICONE } from "../lib/icones";
+
+const { rua, bairro, cidade, uf } = SITE.endereco;
+const itens = [
+  { icone: ICONE.documento, titulo: `Empresa registrada desde ${SITE.fundacao}`, texto: `CNPJ ${SITE.cnpj}` },
+  { icone: ICONE.escudo, titulo: "Advogado à frente de cada caso", texto: `Walter Gama, ${CARGOS["walter-gama"].toLowerCase()}`, href: "/equipe/walter-gama/" },
+  { icone: ICONE.local, titulo: `Escritório em ${cidade}`, texto: `${rua} · ${bairro}, ${uf}` },
+];
+---
+<section class="credenciais" aria-label="Sobre a Imigrar Brasil">
+  <ul class="container credenciais-lista">
+    {itens.map((i) => (
+      <li>
+        <span class="ico" set:html={i.icone} />
+        <div>
+          <strong>{i.titulo}</strong>
+          {i.href ? <a href={i.href}>{i.texto}</a> : <span>{i.texto}</span>}
+        </div>
+      </li>
+    ))}
+  </ul>
+</section>

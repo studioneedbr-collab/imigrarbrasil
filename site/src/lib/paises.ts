@@ -118,5 +118,13 @@ export function mascarar(digitos: string, p: Pais): string {
   return out;
 }
 
+/**
+ * Brasil: o DDD não tem zero, e o celular de 11 dígitos começa por 9 depois do DDD.
+ * Sem isto passava "55 62992-4687" (12/12/2026): um número de fora digitado com o Brasil
+ * selecionado, que virou +55 na ficha e nunca recebeu a mensagem do time.
+ */
+export const pareceBrasileiro = (d: string) =>
+  /^[1-9][1-9]/.test(d) && (d.length === 10 ? /^..[2-5]/.test(d) : d[2] === "9");
+
 export const telefoneValido = (digitos: string, p: Pais) =>
-  digitos.length >= (p.min ?? 6) && digitos.length <= (p.max ?? 14);
+  digitos.length >= (p.min ?? 6) && digitos.length <= (p.max ?? 14) && (p.iso !== "BR" || pareceBrasileiro(digitos));

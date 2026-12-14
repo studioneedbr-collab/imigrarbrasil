@@ -72,6 +72,7 @@ export function iniciarFormularios() {
       const tel = (d.telefone || "").replace(/\D/g, "").replace(/^0+/, "");
       if (!d.nome?.trim()) return mostrar(erro, "Informe seu nome.");
       if (!tel && !d.email?.trim()) return mostrar(erro, "Informe seu WhatsApp para retornarmos o contato.");
+      if (tel && pais.iso === "BR" && tel.length >= 10 && tel.length <= 11 && !telefoneValido(tel, pais)) return mostrar(erro, "Esse número não parece do Brasil. Se o seu WhatsApp é de outro país, escolha o país ao lado do número.");
       if (tel && !telefoneValido(tel, pais)) return mostrar(erro, `Confira o número: para ${pais.nome} (+${pais.ddi}) ele tem ${pais.min === pais.max ? pais.min : `de ${pais.min ?? 6} a ${pais.max ?? 14}`} dígitos, sem o código do país.`);
 
       botao.disabled = true;
