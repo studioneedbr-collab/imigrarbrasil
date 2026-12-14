@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deveFicarCalada, pediuServico, semNomeComoVocativo, soConcordou } from "@/lib/agent/enxuto";
 import { ehEnchimento, prometeTrabalho, revisarTurno } from "@/lib/agent/verificador-de-saida";
 import { avaliarTransferencia } from "@/lib/agent/transfer-gate";
+import { avaliarImpasse } from "@/lib/agent/anti-loop";
 
 // As frases são as da conversa da Ivanete (12/12), que o Walter mandou para revisar.
 
@@ -108,5 +109,31 @@ describe("as promessas que ainda escapavam no replay", () => {
   it("tem instituição que ele possa... é pedir o serviço", () => {
     expect(pediuServico("Na Paraíba tem instituição que ele possa fazer escrição on-laine")).toBe(true);
     expect(pediuServico("Não ele quer vim tem como conseguir carta em que estituição")).toBe(true);
+  });
+});
+
+describe("pedido do serviço não vira pergunta de ficha", () => {
+  // 12/12: a agente repetiu a promessa das escolas e a rede mandou "você está no Brasil ou
+  // no exterior?" para quem pedia a lista para um amigo em Angola.
+  const base = {
+    novaResposta: "Posso incluir escolas técnicas e outras instituições na Paraíba. Vou organizar essas opções.",
+    respostasAnteriores: ["Posso incluir escolas técnicas e outras instituições na Paraíba. Vou organizar essas opções."],
+    ultimaMensagemDoCliente: "Pra mim enviar pra ele",
+    setor: "comercial" as const,
+    jaTransferiu: false,
+    faltamNoDossie: ["onde a pessoa está agora (no Brasil ou no exterior)"],
+    perguntasAoCliente: ["você está no Brasil ou no exterior neste momento"],
+  };
+  it("sem pedido do serviço, ainda destrava com a pergunta", () => {
+    expect(avaliarImpasse(base)?.acao).toBe("destravar");
+  });
+  it("com pedido do serviço, passa ao time", () => {
+    const r = avaliarImpasse({ ...base, pediuServico: true });
+    expect(r?.acao).toBe("encaminhar");
+    expect(r?.msg).not.toMatch(/Brasil ou no exterior/);
+  });
+  it("as falas dela contam como pedido do serviço", () => {
+    expect(pediuServico("Pode colocar as escolas também?\nPra mim enviar pra ele")).toBe(true);
+    expect(pediuServico("Manda as instituições disponíveis e escolas que ele possa fazer a escrição")).toBe(true);
   });
 });

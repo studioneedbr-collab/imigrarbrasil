@@ -115,7 +115,7 @@ export function semNomeComoVocativo(texto: string, nomeCompleto: string | null |
  * Escrito para os erros de digitação reais ("estituição", "intituicao", "escrição").
  */
 export const PEDE_SERVICO =
-  /\b(qual|quais|nome|nomes|lista|telefone|numero|contato|contatos|manda|mande|envia|envie|passa|me passa|indica|indique)\b[^.?!\n]{0,40}\b\w*tituic|\b(tem|existe|conhece|sabe|indica)\b[^.?!\n]{0,30}\b\w*tituic|\b(lista|nomes?)\s+(d[aeo]s?\s+)?(escolas?|faculdades?|universidades?|cursos?|clubes?)\b|\b(modelo|minuta)\s+d[ae]\s+(carta|declarac|procurac|contrato|requerimento)|\b(manda|mande|envia|envie|faz|faca|fazer|prepara|prepare)\b[^.?!\n]{0,30}\b(modelo|carta[- ]convite|lista)\b/;
+  /\b(qual|quais|nome|nomes|lista|telefone|numero|contato|contatos|manda|mande|envia|envie|passa|me passa|indica|indique)\b[^.?!\n]{0,40}\b\w*tituic|\b(tem|existe|conhece|sabe|indica)\b[^.?!\n]{0,30}\b\w*tituic|\b(lista|nomes?)\s+(d[aeo]s?\s+)?(escolas?|faculdades?|universidades?|cursos?|clubes?)\b|\b(modelo|minuta)\s+d[ae]\s+(carta|declarac|procurac|contrato|requerimento)|\b(manda|mande|envia|envie|faz|faca|fazer|prepara|prepare)\b[^.?!\n]{0,30}\b(modelo|carta[- ]convite|lista)\b|\b(manda|mande|envia|envie|coloca|coloque|colocar|inclui|inclua|incluir|poe|ponha|passa)\b[^.?!\n]{0,30}\b(escolas?|faculdades?|universidades?)\b/;
 
 export function pediuServico(texto: string): boolean {
   return PEDE_SERVICO.test(sem(texto));

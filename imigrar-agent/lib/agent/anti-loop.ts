@@ -165,6 +165,11 @@ export interface ImpasseInput {
   proximoRetorno?: string;
   /** O idioma da conversa. As mensagens fixas saem nele (lib/agent/mensagens-fixas.ts). */
   idioma?: string | null;
+  /**
+   * A pessoa pediu um trabalho do serviço (lista de instituições, modelo de carta,
+   * inscrição). Aí a ficha incompleta não é o que travou: é um pedido que só o time faz.
+   */
+  pediuServico?: boolean;
 }
 
 export interface ImpasseHandoff {
@@ -207,7 +212,11 @@ export function avaliarImpasse(i: ImpasseInput): ImpasseHandoff | null {
   // "Para seguirmos… qual é a sua nacionalidade?" saiu quatro vezes seguidas em 22/11 e a
   // conversa morreu ali. Se já se tentou destravar e travou de novo, é hora de uma pessoa.
   const jaDestravou = (i.respostasAnteriores ?? []).some((r) => DESTRAVAR_JA_ENVIADO.test(r ?? ""));
-  if (setor === "comercial" && faltam.length > 0 && !jaDestravou) {
+  // PEDIU O SERVIÇO: quem quer a lista ou o modelo de carta não destrava com pergunta de
+  // ficha. Em 12/12 a Ivanete pediu as escolas "pra mim enviar pra ele", a agente repetiu a
+  // promessa, e a rede respondeu "você está no Brasil ou no exterior?" — fora de contexto,
+  // num caso que era de um amigo em Angola. O certo é passar ao time.
+  if (setor === "comercial" && faltam.length > 0 && !jaDestravou && !i.pediuServico) {
     return {
       acao: "destravar",
       setor,

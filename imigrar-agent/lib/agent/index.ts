@@ -741,6 +741,7 @@ export async function respondToConversation(
     perguntasAoCliente: faltaNaTriagem.perguntas,
     proximoRetorno: janela.dentroDoExpediente ? undefined : janela.quando,
     idioma: idiomaDetectado ?? convBefore?.idioma,
+    pediuServico: pediuOServico,
   });
   if (impasse?.acao === "encaminhar") {
     // O terceiro caminho até a tool — e o mais fácil de esquecer, porque não passa pelo
