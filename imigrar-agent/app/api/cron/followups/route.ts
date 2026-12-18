@@ -7,6 +7,7 @@ import { novaRodada, podeDispararAgora } from "@/lib/whatsapp/janela";
 import { lerChaveGeral } from "@/lib/agent/estado";
 import { varrerEspera } from "@/lib/followup/varredura";
 import { canalDaConversa } from "@/lib/whatsapp/canal-da-conversa";
+import { revisarFollowup } from "@/lib/agent/verificador-de-saida";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -75,8 +76,26 @@ export async function GET(req: NextRequest) {
         restantes++;
         continue;
       }
-      await sendMessage(conv.whatsappNumber, f.message, await canalDaConversa(repo, conv));
-      await repo.addMessage(f.conversationId, "assistant", f.message);
+      // A MENSAGEM FOI ESCRITA PELO MODELO horas atrás, no meio da conversa, e sai agora
+      // sem ninguém olhando. Passa pelo mesmo verificador do atendimento (parecer, valor
+      // em dinheiro, promessa de documento). Se nada sobra, o lembrete morre aqui.
+      const revisao = revisarFollowup(f.message, conv.idioma);
+      if (revisao.cortes.length) {
+        console.warn(`[cron/followups] cortei ${revisao.cortes.length} frase(s) do lembrete ${f.id}`);
+        await repo
+          .registrarEventoOperacao({
+            tipo: "parecer_barrado",
+            conversationId: f.conversationId,
+            detalhe: `follow-up agendado — ${revisao.cortes.join(" ⁄ ")}`.slice(0, 500),
+          })
+          .catch(() => {});
+      }
+      if (!revisao.texto) {
+        await repo.updateFollowupStatus(f.id, "cancelled");
+        continue;
+      }
+      await sendMessage(conv.whatsappNumber, revisao.texto, await canalDaConversa(repo, conv));
+      await repo.addMessage(f.conversationId, "assistant", revisao.texto);
       await repo.updateFollowupStatus(f.id, "sent");
       sent++;
       await rodada.registrarEnvio();

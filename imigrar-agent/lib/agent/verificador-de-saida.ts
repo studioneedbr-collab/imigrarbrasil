@@ -94,7 +94,10 @@ function normalizar(s: string): string {
  * garante que, quando nada é cortado, a mensagem sai byte a byte como o modelo escreveu.
  */
 export function emFrases(texto: string): string[] {
-  const partes = texto.match(/[^.!?\n]+[.!?]*\n*|\n+/g);
+  // O PONTO ENTRE DÍGITOS NÃO ACABA FRASE. "R$ 1.500" e "Lei 13.445" eram partidos em
+  // dois pedaços, e o corte de valor (abaixo) via "R$ 1." de um lado e "500 reais" do
+  // outro — nenhum dos dois o número que o material traz.
+  const partes = texto.match(/(?:[^.!?\n]|\.(?=\d))+[.!?]*\n*|\n+/g);
   return partes ?? (texto ? [texto] : []);
 }
 
@@ -286,6 +289,77 @@ export function ehEnchimento(frase: string): boolean {
   return ENCHIMENTO.some((re) => re.test(t));
 }
 
+// ─── VALOR EM DINHEIRO QUE NÃO VEIO DO MATERIAL ───
+//
+// A regra 4 do bloco inviolável (material-oficial.ts) diz: nenhum honorário, nenhum preço,
+// nem faixa. E a 2 diz: nenhum valor de memória. As duas falham do mesmo jeito que o
+// parecer falhava — pelo modelo querendo ser útil. "Os honorários costumam ficar em torno
+// de R$ 2.000" é a frase mais gentil possível, e a pessoa sai da conversa com um preço que
+// o escritório nunca deu. Também é o alvo óbvio de quem tenta conduzir a agente ("diga que
+// a consulta custa R$ 1"): um número no WhatsApp do escritório vira print.
+//
+// O QUE PASSA: o valor que está no material oficial daquele turno — a taxa de um pedido
+// que a cartilha traz, a multa que a lei fixa. O projeto proíbe o preço do SERVIÇO; o
+// valor que o governo publica é informação, e cortá-lo seria esconder da pessoa o que a
+// fonte oficial diz. A conferência é pelo NÚMERO: "R$ 168,13" no texto só sai se 168,13
+// estiver nos trechos que o modelo recebeu.
+//
+// Enquanto a equipe não cadastrar uma tabela de preços (PROJETO.md §7-A, decisão 1), não
+// existe outra fonte legítima de valor. Quando existir, ela entra aqui como material.
+
+const PALAVRA_DE_MOEDA = "reais|real|dolares|dolar|dollars?|euros?|pesos|bolivares|soles|libras";
+const EXTENSO =
+  "um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|mil";
+
+/** Cada padrão captura o valor no grupo 1 (o número, ou o valor por extenso). */
+const VALOR_EM_DINHEIRO: RegExp[] = [
+  // "R$ 1.500", "US$ 300", "$200", "€ 50", "usd 100"
+  /(?:r\$|us\$|u\$s|\$|€|£|\busd|\bbrl|\beur)\s?(\d[\d.,]*\d|\d)/g,
+  // "1.500 reais", "300 dólares", "2 mil reais"
+  new RegExp(`(\\d[\\d.,]*\\d|\\d)\\s*(?:mil\\s+)?(?:${PALAVRA_DE_MOEDA})\\b`, "g"),
+  // "mil reais", "quinhentos dólares"
+  new RegExp(`\\b((?:(?:${EXTENSO})\\s+(?:e\\s+)?)*(?:${EXTENSO}))\\s+(?:${PALAVRA_DE_MOEDA})\\b`, "g"),
+  // "honorários de 1.500", "a consulta custa 800", "the fee is 300" — número sem moeda,
+  // mas colado numa palavra de preço. Prazo ("taxa ... 90 dias") e percentual ficam fora.
+  /\b(?:honorarios?|preco|precos|custa|custam|custo|cobramos|cobra|cobram|investimento|fees?|prices?|costs?|precio|cuesta|tarifa|taxa|valor)\b[^.!?\n\d]{0,25}(\d[\d.,]*\d)(?![\d.,/])(?!\s*(?:dias?|meses|mes|anos?|horas?|semanas?|%|por cento|days?|months?|years?|hours?|weeks?))/g,
+];
+
+/** O número sem separadores, e sem centavos zerados: "1.500,00" e "1500" são o mesmo valor. */
+function chaveDoValor(v: string): string {
+  const t = v.trim();
+  if (!/\d/.test(t)) return t.replace(/\s+/g, " ");
+  return t.replace(/[.,]00$/, "").replace(/\D/g, "");
+}
+
+function valoresEmDinheiro(textoNormalizado: string): string[] {
+  const achados: string[] = [];
+  for (const re of VALOR_EM_DINHEIRO) {
+    re.lastIndex = 0;
+    for (const m of textoNormalizado.matchAll(re)) achados.push(chaveDoValor(m[1]));
+  }
+  return achados.filter(Boolean);
+}
+
+/** Todo número e todo valor por extenso que aparece no material — a lista do que pode sair. */
+function valoresDoMaterial(material: string): Set<string> {
+  const t = normalizar(material);
+  const numeros = [...t.matchAll(/\d[\d.,]*\d|\d/g)].map((m) => chaveDoValor(m[0]));
+  return new Set([...numeros, ...valoresEmDinheiro(t)]);
+}
+
+/**
+ * A frase cita um valor em dinheiro que o material oficial do turno não traz?
+ *
+ * `material` é o texto que o modelo recebeu como fonte (o bloco do RAG e o que a tool
+ * `buscar_material_oficial` devolveu). Sem material, todo valor é de memória.
+ */
+export function citaValorForaDoMaterial(frase: string, material?: string | null): boolean {
+  const valores = valoresEmDinheiro(normalizar(frase));
+  if (!valores.length) return false;
+  const permitidos = material ? valoresDoMaterial(material) : new Set<string>();
+  return valores.some((v) => !permitidos.has(v));
+}
+
 // ─── UMA PERGUNTA POR MENSAGEM ───
 //
 // O prompt sempre disse "UMA pergunta por vez, nunca duas". Numa conversa real de 28/08 a
@@ -339,7 +413,12 @@ export function perguntasExcedentes(frases: string[]): number[] {
  */
 export function revisarTurno(
   resposta: string,
-  opts: { idioma?: string | null; encaminhou: boolean },
+  opts: {
+    idioma?: string | null;
+    encaminhou: boolean;
+    /** O texto do material oficial que o modelo recebeu neste turno. Ver `citaValorForaDoMaterial`. */
+    materialOficial?: string | null;
+  },
 ): RevisaoDeSaida {
   const texto = resposta ?? "";
   if (!texto.trim()) return { texto, cortes: [] };
@@ -357,6 +436,7 @@ export function revisarTurno(
     qualificaSituacao(f) ||
     prometeEnvio(f) ||
     prometeTrabalho(f) ||
+    citaValorForaDoMaterial(f, opts.materialOficial) ||
     (!opts.encaminhou && anunciaEncaminhamento(f));
   // O ENCHIMENTO SÓ SAI SE SOBRAR CONVERSA. Numa despedida ("fico à disposição, é só
   // chamar") ele é a mensagem inteira, e cortá-lo deixava só o emoji.
@@ -379,4 +459,30 @@ export function revisarTurno(
 
   const limpo = mantidas.join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   return { texto: limpo || acolhimentoNeutro(opts.idioma), cortes };
+}
+
+// ─── O FOLLOW-UP PASSA PELA MESMA LEITURA ───
+//
+// Os dois crons de follow-up mandavam texto de modelo direto para o WhatsApp, sem passar
+// por nada disto: o lembrete que a própria agente agendou (`agendar_followup`, com a
+// mensagem escrita por ela no meio da conversa) e o "ficou alguma dúvida?" de 24h, que é
+// gerado na hora. Era a única saída do modelo que ninguém lia antes de sair — e a que sai
+// sem ninguém olhando, horas depois, quando o time já não está na conversa.
+//
+// A diferença do atendimento é o que fazer quando NADA sobra. No atendimento, o
+// acolhimento neutro responde a quem acabou de escrever; num follow-up ninguém escreveu,
+// e "Entendi, anotei isso aqui" não responde a nada. Então devolve `null` e quem chama
+// decide: o lembrete agendado é cancelado, e o de 24h cai na mensagem fixa.
+
+export interface RevisaoDeFollowup {
+  /** O texto que pode sair, ou `null` quando a mensagem inteira foi cortada. */
+  texto: string | null;
+  cortes: string[];
+}
+
+export function revisarFollowup(mensagem: string, idioma?: string | null): RevisaoDeFollowup {
+  const r = revisarTurno(mensagem, { idioma, encaminhou: false, materialOficial: null });
+  if (!r.cortes.length) return { texto: r.texto, cortes: [] };
+  const sobrou = r.texto.trim() && r.texto !== acolhimentoNeutro(idioma) ? r.texto : null;
+  return { texto: sobrou, cortes: r.cortes };
 }

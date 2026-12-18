@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getRepository } from "@/lib/data";
+import { getSession } from "@/lib/auth/guard";
 import { Card, PageHeader, fmtDate } from "@/components/dashboard/ui";
 import BotaoTratar from "../audios/_tratar";
 
@@ -22,6 +24,16 @@ export const dynamic = "force-dynamic";
  * no lugar errado.
  */
 export default async function FalhasLlmPage(props: { searchParams: Promise<{ todos?: string }> }) {
+  // SÓ ADMIN. O layout do painel já exige sessão, mas esta página lê o banco por conta
+  // própria, e cada linha traz o erro cru do provedor (conta, modelo, mensagem da API)
+  // ao lado do nome e do telefone do contato — o funcionamento da agente, que não é
+  // trabalho de quem atende a fila. A
+  // checagem fica AQUI, e não só no menu: esconder o link não impede ninguém de digitar
+  // o endereço.
+  const sessao = await getSession();
+  if (!sessao) redirect("/login");
+  if (sessao.role !== "admin") redirect("/dashboard");
+
   const searchParams = await props.searchParams;
   const apenasPendentes = searchParams.todos !== "1";
 

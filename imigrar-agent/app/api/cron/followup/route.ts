@@ -3,7 +3,8 @@ import { env } from "@/lib/env";
 import { timingSafeEq } from "@/lib/auth/secret-compare";
 import { getRepository } from "@/lib/data";
 import { sendMessage } from "@/lib/whatsapp/send";
-import { generateFollowupMessage } from "@/lib/agent/followup";
+import { generateFollowupMessage, followupFallback } from "@/lib/agent/followup";
+import { revisarFollowup } from "@/lib/agent/verificador-de-saida";
 import { getTrainingConfig } from "@/lib/agent/system-prompt";
 import { novaRodada, podeDispararAgora } from "@/lib/whatsapp/janela";
 import { lerChaveGeral } from "@/lib/agent/estado";
@@ -84,7 +85,23 @@ export async function GET(req: NextRequest) {
       // que a agente voltou a atender depois de um período desligada nunca mais teria
       // follow-up. "A última fala é nossa" já diz se a pessoa está esperando.)
       if (conv.assumedBy || ultima?.role !== "assistant") continue;
-      const msg = await generateFollowupMessage(conv, messages, agentName);
+      const gerada = await generateFollowupMessage(conv, messages, agentName);
+      // O MESMO VERIFICADOR DO ATENDIMENTO. A mensagem é gerada agora, com o histórico na
+      // mão, e o modelo escreve aqui as mesmas coisas que escreve na conversa — "sua
+      // situação está regular", um valor de honorário. Se a mensagem inteira cai, sai a
+      // fixa (ela não diz nada que possa estar errado).
+      const revisao = revisarFollowup(gerada, conv.idioma);
+      if (revisao.cortes.length) {
+        console.warn(`[cron/followup] cortei ${revisao.cortes.length} frase(s) do follow-up (conversa ${conv.id})`);
+        await repo
+          .registrarEventoOperacao({
+            tipo: "parecer_barrado",
+            conversationId: conv.id,
+            detalhe: `follow-up de 24h — ${revisao.cortes.join(" ⁄ ")}`.slice(0, 500),
+          })
+          .catch(() => {});
+      }
+      const msg = revisao.texto ?? followupFallback(conv.idioma);
       await sendMessage(conv.whatsappNumber, msg, await canalDaConversa(repo, conv));
       await repo.addMessage(conv.id, "assistant", msg);
       await repo.markFollowupSent(conv.id); // status permanece 'waiting'

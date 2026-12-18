@@ -112,7 +112,7 @@ const navGroups: NavGroup[] = [
       { href: "/dashboard/integracoes", label: "Integrações", icon: "plug" },
       // Falha de LLM tem tela própria, e não uma aba dentro dos áudios: são dois
       // problemas com duas causas. Ver o comentário em app/dashboard/falhas-llm/page.tsx.
-      { href: "/dashboard/falhas-llm", label: "Falhas de LLM", icon: "bolt" },
+      { href: "/dashboard/falhas-llm", label: "Falhas de LLM", icon: "bolt", adminOnly: true },
     ],
   },
   {

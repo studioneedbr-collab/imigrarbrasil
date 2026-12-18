@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
  * h3, parágrafo, negrito, itálico, listas, link, citação e imagem. Os h2 viram o índice
  * lateral do artigo no site — por isso o botão de título é o primeiro.
  *
- * O HTML ainda passa por limparHtmlDoSite no servidor ao salvar.
+ * O HTML ainda passa por limparHtmlDoSite (lib/site/limpar-html.ts) no servidor ao salvar.
  */
 type Props = { valor: string; aoMudar: (html: string) => void; altura?: number; rotulo: string };
 

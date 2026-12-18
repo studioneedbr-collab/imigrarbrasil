@@ -116,7 +116,7 @@ export const AGENT_TOOLS = [
       type: "object",
       properties: {
         conversation_id: { type: "string" }, message: { type: "string" },
-        delay_hours: { type: "number" },
+        delay_hours: { type: "number", minimum: 1, maximum: 168, description: "Em quantas horas, de 1 a 168 (uma semana)." },
       },
       required: ["conversation_id", "message", "delay_hours"],
     },
@@ -137,7 +137,15 @@ export const AGENT_TOOLS = [
 
 const leadSchema = z.object({ conversation_id: z.string() }).passthrough();
 const transferSchema = z.object({ conversation_id: z.string(), reason: z.string(), summary: z.string(), priority: z.string().optional(), setor: z.enum(["comercial", "operacional", "rh", "departamento_pessoal", "suprimentos", "diretoria"]).optional() });
-const followupSchema = z.object({ conversation_id: z.string(), message: z.string(), delay_hours: z.number() });
+// DE 1 HORA A 1 SEMANA. Sem limite, o modelo (ou quem conversa com ele) agendava
+// `delay_hours: 0` — mensagem automática no mesmo minuto, fora da cadência do anti-ban —,
+// número negativo, que vence no passado e sai na próxima passada do cron, ou 100 mil
+// horas, um pendente eterno no banco. Fora da faixa a tool falha e nada é agendado.
+const followupSchema = z.object({
+  conversation_id: z.string(),
+  message: z.string().trim().min(1).max(1000),
+  delay_hours: z.number().finite().min(1).max(168),
+});
 const buscaSchema = z.object({ consulta: z.string().min(2).max(500), incluir_legislacao: z.coerce.boolean().optional() });
 
 // O funil "comercial" é onde caem os atendimentos de imigração — quem os recebe é o time

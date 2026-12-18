@@ -629,7 +629,8 @@ export async function respondToConversation(
   // devolve "" e nada muda: a Ana diz que não tem a informação e encaminha, que é o
   // comportamento que o prompt já manda — e é o comportamento SEGURO.
   const mensagensDoCliente = rawMsgs.filter((m) => m.role === "user").map((m) => m.content);
-  systemPrompt += await blocoMaterialPara(consultaDoTurno(mensagensDoCliente));
+  const blocoMaterial = await blocoMaterialPara(consultaDoTurno(mensagensDoCliente));
+  systemPrompt += blocoMaterial;
 
   // QUEM ESTÁ FALANDO, e como responder a este turno. Ver lib/agent/conversa.ts.
   const identidade = (await getTrainingConfig().catch(() => null))?.identity;
@@ -882,7 +883,8 @@ export async function respondToConversation(
   // modelo escreve assim mesmo, sempre por gentileza: o parecer sobre a situação da
   // pessoa ("sua entrada ficou regular"), o anúncio de um encaminhamento que não houve, e
   // a promessa de enviar documento ("vou te mandar o orçamento") — que o agente não
-  // produz. Ver lib/agent/verificador-de-saida.ts.
+  // produz — e o valor em dinheiro que não está no material oficial do turno (preço,
+  // honorário, faixa). Ver lib/agent/verificador-de-saida.ts.
 
   // A NOTA INTERNA NÃO PODE SAIR. Ela vai colada na fala da pessoa, e um modelo que a
   // cita ("conforme a nota interna...") entrega o funcionamento do atendimento.
@@ -891,6 +893,15 @@ export async function respondToConversation(
   const revisao = revisarTurno(reply, {
     idioma: idiomaDetectado ?? convBefore?.idioma,
     encaminhou: transferred,
+    // A FONTE DO TURNO, para o corte de valor em dinheiro: o bloco do RAG que entrou no
+    // prompt e o que a busca do próprio modelo devolveu. Um valor que não está aqui é
+    // de memória — ou foi pedido por quem está do outro lado.
+    materialOficial: [
+      blocoMaterial,
+      ...toolCalls
+        .filter((t) => t.name === "buscar_material_oficial")
+        .map((t) => JSON.stringify(t.result ?? "")),
+    ].join("\n"),
   });
   if (revisao.cortes.length) {
     reply = revisao.texto;

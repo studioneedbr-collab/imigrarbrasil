@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRepository } from "@/lib/data";
-import { SCHEMA_POR_TIPO, SLUG_CONFIG, limparHtmlDoSite, type TipoConteudoSite } from "@/lib/site/conteudo";
+import { SCHEMA_POR_TIPO, SLUG_CONFIG, type TipoConteudoSite } from "@/lib/site/conteudo";
+import { limparHtmlDoSite } from "@/lib/site/limpar-html";
 
 // Mora aqui, e não no route.ts que o usa: arquivo de rota do Next só pode exportar os
 // métodos HTTP, e o `next build` recusa qualquer outra exportação.

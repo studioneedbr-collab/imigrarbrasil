@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRepository } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth/guard";
 import { registrarAcesso } from "@/lib/auth/auditoria";
-import { postSchema, servicoSchema, configSchema, SLUG_CONFIG, limparHtmlDoSite } from "@/lib/site/conteudo";
+import { postSchema, servicoSchema, configSchema, SLUG_CONFIG } from "@/lib/site/conteudo";
+import { limparHtmlDoSite } from "@/lib/site/limpar-html";
 import { githubConfigurado, lerArquivoDoRepo } from "@/lib/site/github";
 
 export const dynamic = "force-dynamic";

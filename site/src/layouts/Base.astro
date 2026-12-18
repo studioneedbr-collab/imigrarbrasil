@@ -1,4 +1,5 @@
 ---
+import { jsonNoScript } from "../lib/json-no-script";
 import "../styles/fontes.css";
 import "../styles/global.css";
 import { SITE, MENU, whatsappLink } from "../config";
@@ -92,8 +93,8 @@ const REDES: Record<string, string> = { instagram: "Instagram", linkedin: "Linke
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:site" content="@ImigrarBrasil" />
 
-  <script type="application/ld+json" set:html={JSON.stringify(organizacao)} />
-  {schema.map((s) => <script type="application/ld+json" set:html={JSON.stringify({ "@context": "https://schema.org", ...s })} />)}
+  <script type="application/ld+json" set:html={jsonNoScript(organizacao)} />
+  {schema.map((s) => <script type="application/ld+json" set:html={jsonNoScript({ "@context": "https://schema.org", ...s })} />)}
   {Astro.props.keywords?.length ? <meta name="keywords" content={Astro.props.keywords.join(", ")} /> : null}
   <slot name="head" />
 </head>

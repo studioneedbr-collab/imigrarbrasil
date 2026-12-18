@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { postSchema, servicoSchema, configSchema, limparHtmlDoSite, minutosDeLeitura } from "@/lib/site/conteudo";
+import { postSchema, servicoSchema, configSchema, minutosDeLeitura } from "@/lib/site/conteudo";
+import { limparHtmlDoSite } from "@/lib/site/limpar-html";
 import { resumirSite, ehContato, rotuloDoAlvo } from "@/lib/site/resumo";
 import { CATEGORIAS_SITE } from "@/lib/site/categorias";
 import type { EventoSite } from "@/lib/site/conteudo";
@@ -52,6 +53,55 @@ describe("limparHtmlDoSite", () => {
   it("mantém vídeo do YouTube e remove iframe de outro lugar", () => {
     expect(limparHtmlDoSite(`<iframe src="https://www.youtube.com/embed/x"></iframe>`)).toContain("youtube");
     expect(limparHtmlDoSite(`<iframe src="https://malicioso.com"></iframe>`)).toBe("");
+  });
+  // Os três que a regex antiga deixava passar (auditoria de 18/12).
+  it("tira <svg/onload> — o atributo de evento sem espaço antes", () => {
+    const limpo = limparHtmlDoSite(`<p>a</p><svg/onload=alert(1)><circle/></svg><img src=x onerror=alert(1)>`);
+    expect(limpo).not.toMatch(/svg|onload|onerror|alert/i);
+  });
+  it("tira href=javascript: sem aspas, com maiúscula e com entidade", () => {
+    for (const sujo of [
+      `<a href=javascript:alert(1)>x</a>`,
+      `<a href="JaVaScRiPt:alert(1)">x</a>`,
+      `<a href="java&#x09;script:alert(1)">x</a>`,
+      `<a href=" javascript:alert(1)">x</a>`,
+    ]) {
+      expect(limparHtmlDoSite(sujo), sujo).not.toMatch(/javascript|alert/i);
+    }
+  });
+  it("tira data: em href e em imagem", () => {
+    expect(limparHtmlDoSite(`<a href="data:text/html,<script>alert(1)</script>">x</a>`)).not.toMatch(/data:|script/i);
+    expect(limparHtmlDoSite(`<img src="data:image/svg+xml;base64,PHN2Zz4=">`)).not.toMatch(/data:/i);
+  });
+  it("iframe do YouTube perde o srcdoc — a porta do vídeo não traz página dentro", () => {
+    const limpo = limparHtmlDoSite(
+      `<iframe src="https://www.youtube.com/embed/x" srcdoc="<script>alert(1)</script>"></iframe>`,
+    );
+    expect(limpo).toContain("youtube.com/embed/x");
+    expect(limpo).not.toMatch(/srcdoc|script|alert/i);
+  });
+  it("iframe de host parecido com o do YouTube some", () => {
+    expect(limparHtmlDoSite(`<iframe src="https://www.youtube.com.evil.example/embed"></iframe>`)).not.toMatch(/iframe/);
+    expect(limparHtmlDoSite(`<iframe src="//www.youtube.com/embed/x"></iframe>`)).not.toMatch(/iframe/);
+  });
+  it("tira style, form, e o conteúdo de <style>", () => {
+    const limpo = limparHtmlDoSite(`<p style="background:url(javascript:x)">a</p><style>p{}</style><form action="//x"><input></form>`);
+    expect(limpo).toBe("<p>a</p>");
+  });
+  it("preserva o que os posts migrados usam: link externo, imagem, tabela, lista numerada", () => {
+    const html =
+      `<p><a href="https://www.gov.br/pf" target="_blank" rel="noopener">PF</a></p>` +
+      `<img src="/wp-content/uploads/a.jpg" alt="x" width="960" height="540" loading="lazy" decoding="async" />` +
+      `<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>` +
+      `<ol start="3"><li>c</li></ol>`;
+    const limpo = limparHtmlDoSite(html);
+    expect(limpo).toContain(`<a href="https://www.gov.br/pf" target="_blank" rel="noopener">PF</a>`);
+    expect(limpo).toContain(`src="/wp-content/uploads/a.jpg"`);
+    expect(limpo).toContain(`<td>b</td>`);
+    expect(limpo).toContain(`<ol start="3">`);
+  });
+  it("link que abre outra aba ganha noopener", () => {
+    expect(limparHtmlDoSite(`<a href="https://x.example" target="_blank">x</a>`)).toContain(`rel="noopener"`);
   });
   it("mantém a estrutura do artigo", () => {
     const html = `<h2>Prazo</h2><p>Texto <strong>forte</strong></p><ul><li>a</li></ul>`;

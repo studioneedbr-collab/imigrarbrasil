@@ -34,6 +34,14 @@ function comSegredo(valor: string) {
   (env as { siteCaptureToken: string }).siteCaptureToken = valor;
 }
 
+/**
+ * O lead pelo número gravado. A resposta da rota não diz mais qual caso foi criado (ver o
+ * bloco "o que a resposta revela"), então o teste acha o caso como o time acharia.
+ */
+async function leadDe(numero: string) {
+  return (await repo.listLeads()).find((l) => l.whatsappNumber === numero);
+}
+
 beforeEach(() => comSegredo(segredoDeVerdade));
 afterEach(() => comSegredo(segredoDeVerdade));
 
@@ -96,10 +104,9 @@ describe("o lead cai na primeira etapa do funil", () => {
       ),
     );
     expect(res.status).toBe(200);
-    const { lead_id, novo } = await res.json();
-    expect(novo).toBe(true);
+    expect(await res.json()).toEqual({ ok: true });
 
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id);
+    const lead = await leadDe("5595991234567");
     expect(lead?.contactName).toBe("Yolanda Pérez");
     expect(lead?.email).toBe("yolanda@exemplo.com");
     expect(lead?.stage).toBe("novo");
@@ -119,8 +126,8 @@ describe("o lead cai na primeira etapa do funil", () => {
         { token: segredoDeVerdade },
       ),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5511970000002"))!;
     const msgs = await repo.listMessages(lead.conversationId);
     expect(msgs.some((m) => m.role === "user")).toBe(false);
   });
@@ -130,10 +137,10 @@ describe("o lead cai na primeira etapa do funil", () => {
     const res = await POST(
       req({ nome: "Ana", telefone: "+55 95 99123-0000" }, { token: segredoDeVerdade }),
     );
-    const { lead_id, novo } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
-    expect(lead.conversationId).toBe(conv.id);
-    expect(novo).toBe(true);
+    expect(res.status).toBe(200);
+    const lead = (await repo.getLeadByConversation(conv.id))!;
+    expect(lead.contactName).toBe("Ana");
+    expect((await repo.listLeads()).filter((l) => l.conversationId === conv.id)).toHaveLength(1);
   });
 
   /**
@@ -146,19 +153,19 @@ describe("o lead cai na primeira etapa do funil", () => {
    */
   it("telefone brasileiro do formulário ganha o DDI", async () => {
     const res = await POST(
-      req({ nome: "Sem DDI", telefone: "(95) 99123-4567" }, { token: segredoDeVerdade }),
+      req({ nome: "Sem DDI", telefone: "(95) 99123-4999" }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
-    expect(lead.whatsappNumber).toBe("5595991234567");
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5595991234999"))!;
+    expect(lead.contactName).toBe("Sem DDI");
   });
 
   it("e quem escreve depois pelo WhatsApp cai no MESMO caso", async () => {
     const res = await POST(
       req({ nome: "Volta pelo zap", telefone: "(11) 98888-7777" }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const doSite = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const doSite = (await leadDe("5511988887777"))!;
     // É assim que o número chega da D-API.
     const conv = await repo.getOrCreateConversation("5511988887777");
     expect(conv.id).toBe(doSite.conversationId);
@@ -168,9 +175,8 @@ describe("o lead cai na primeira etapa do funil", () => {
     const res = await POST(
       req({ nome: "De fora", telefone: "+243 840 629 031" }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
-    expect(lead.whatsappNumber).toBe("243840629031");
+    expect(res.status).toBe(200);
+    expect((await leadDe("243840629031"))?.contactName).toBe("De fora");
   });
 
   // Quem já é um caso em andamento não volta para "Novo" porque preencheu um formulário.
@@ -184,8 +190,7 @@ describe("o lead cai na primeira etapa do funil", () => {
     const res = await POST(
       req({ nome: "Em atendimento", telefone: "5511970000003" }, { token: segredoDeVerdade }),
     );
-    const { novo } = await res.json();
-    expect(novo).toBe(false);
+    expect(await res.json()).toEqual({ ok: true });
     const lead = await repo.getLeadByConversation(conv.id);
     expect(lead?.atendimentoStatus).toBe("em_atendimento");
     expect(lead?.stage).toBe("qualificado");
@@ -195,9 +200,8 @@ describe("o lead cai na primeira etapa do funil", () => {
     const res = await POST(
       req({ nome: "Só e-mail", email: "so@exemplo.com" }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
-    expect(lead.whatsappNumber).toBe("site:so@exemplo.com");
+    expect(res.status).toBe(200);
+    expect((await leadDe("site:so@exemplo.com"))?.contactName).toBe("Só e-mail");
   });
 });
 
@@ -213,8 +217,8 @@ describe("origem do lead", () => {
     const res = await POST(
       req({ nome: "Do site", telefone: "5511960000001" }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5511960000001"))!;
     expect(lead.origem).toBe("site");
   });
 
@@ -259,15 +263,15 @@ describe("a página de origem e a indicação chegam à ficha", () => {
       req(
         {
           nome: "Indicada",
-          telefone: "5511970000001",
+          telefone: "5511970000011",
           pagina: "https://imigrarbrasil.com/nossos-servicos",
           ref: "parceiro-boa-vista",
         },
         { token: segredoDeVerdade },
       ),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5511970000011"))!;
     expect(lead.notes).toMatch(/nossos-servicos/);
     expect(lead.notes).toMatch(/parceiro-boa-vista/);
   });
@@ -282,10 +286,11 @@ describe("a página de origem e a indicação chegam à ficha", () => {
 
   it("não deduz nada da URL: a página não passa pela triagem", async () => {
     const res = await POST(
-      req({ nome: "Só clicou", telefone: "5511970000002", pagina: artigoSobreHaiti }, { token: segredoDeVerdade }),
+      req({ nome: "Só clicou", telefone: "5511970000012", pagina: artigoSobreHaiti }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5511970000012"))!;
+    expect(lead.contactName).toBe("Só clicou");
     expect(lead.nacionalidade).toBeFalsy();
   });
 
@@ -298,8 +303,8 @@ describe("a página de origem e a indicação chegam à ficha", () => {
         { token: segredoDeVerdade },
       ),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5511970000006"))!;
     expect(lead.nacionalidade).toBe("Haiti");
   });
 });
@@ -312,10 +317,10 @@ describe("a página de origem e a indicação chegam à ficha", () => {
 describe("o idioma do site é conferido aqui, não no WordPress", () => {
   it("aceita um idioma do escopo", async () => {
     const res = await POST(
-      req({ nome: "Yolanda", telefone: "5511970000003", idioma: "es" }, { token: segredoDeVerdade }),
+      req({ nome: "Yolanda", telefone: "5511970000013", idioma: "es" }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5511970000013"))!;
     expect(lead.idioma).toBe("es");
   });
 
@@ -323,8 +328,8 @@ describe("o idioma do site é conferido aqui, não no WordPress", () => {
     const res = await POST(
       req({ nome: "Pedro", telefone: "5511970000004", idioma: "pt-BR" }, { token: segredoDeVerdade }),
     );
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    expect(res.status).toBe(200);
+    const lead = (await leadDe("5511970000004"))!;
     expect(lead.idioma).toBe("pt");
   });
 
@@ -335,8 +340,73 @@ describe("o idioma do site é conferido aqui, não no WordPress", () => {
       req({ nome: "Klaus", telefone: "5511970000005", idioma: "de" }, { token: segredoDeVerdade }),
     );
     expect(res.status).toBe(200);
-    const { lead_id } = await res.json();
-    const lead = (await repo.listLeads()).find((l) => l.id === lead_id)!;
+    const lead = (await leadDe("5511970000005"))!;
+    expect(lead.contactName).toBe("Klaus");
     expect(lead.idioma).toBeFalsy();
+  });
+});
+
+// ── O QUE UM ENVIO PÚBLICO PODE FAZER COM UM CASO QUE JÁ EXISTE ───────────────────────
+//
+// A porta é o formulário do site: qualquer pessoa, sem sessão, com o telefone de outra.
+// Antes, achar o caso pelo telefone era licença para reescrever nome, e-mail e triagem — e
+// a resposta contava se o número já era cliente. Agora o caso existente não muda, o envio
+// vira um lembrete para o time, e a resposta é a mesma em todos os desfechos.
+describe("caso que já existe: o envio público não reescreve nada", () => {
+  it("nome, e-mail, nacionalidade e nota ficam como estavam", async () => {
+    const conv = await repo.getOrCreateConversation("5511950000001", "Maria Original");
+    const antes = await repo.upsertLead(conv.id, {
+      contactName: "Maria Original",
+      email: "maria@original.com",
+      nacionalidade: "Haiti",
+      notes: "nota do time",
+    });
+    const res = await POST(
+      req(
+        {
+          nome: "Impostor",
+          telefone: "5511950000001",
+          email: "atacante@exemplo.com",
+          mensagem: "sou venezuelana e recebi uma multa migratória",
+        },
+        { token: segredoDeVerdade },
+      ),
+    );
+    expect(res.status).toBe(200);
+    const depois = (await repo.getLeadByConversation(conv.id))!;
+    expect(depois.id).toBe(antes.id);
+    expect(depois.contactName).toBe("Maria Original");
+    expect(depois.email).toBe("maria@original.com");
+    expect(depois.nacionalidade).toBe("Haiti");
+    expect(depois.notes).toBe("nota do time");
+    expect(depois.temPrazoCorrendo).toBeFalsy();
+  });
+
+  it("o que veio fica num lembrete para hoje, para o time decidir", async () => {
+    const conv = await repo.getOrCreateConversation("5511950000002", "Caso antigo");
+    const lead = await repo.upsertLead(conv.id, { contactName: "Caso antigo" });
+    await POST(
+      req(
+        { nome: "Outro Nome", telefone: "5511950000002", email: "novo@exemplo.com", mensagem: "voltei a escrever" },
+        { token: segredoDeVerdade },
+      ),
+    );
+    const lembretes = await repo.listLembretes({ leadId: lead.id });
+    expect(lembretes).toHaveLength(1);
+    expect(lembretes[0].nota).toMatch(/Novo envio do site/);
+    expect(lembretes[0].nota).toMatch(/Outro Nome/);
+    expect(lembretes[0].nota).toMatch(/novo@exemplo\.com/);
+    expect(lembretes[0].nota).toMatch(/voltei a escrever/);
+    expect(lembretes[0].autor).toBe("site");
+    expect(lembretes[0].quando).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe("o que a resposta revela", () => {
+  it("caso novo e caso existente recebem exatamente a mesma resposta, sem id", async () => {
+    const novo = await POST(req({ nome: "Nova", telefone: "5511950000003" }, { token: segredoDeVerdade }));
+    const deNovo = await POST(req({ nome: "Nova", telefone: "5511950000003" }, { token: segredoDeVerdade }));
+    expect(await novo.json()).toEqual({ ok: true });
+    expect(await deNovo.json()).toEqual({ ok: true });
   });
 });

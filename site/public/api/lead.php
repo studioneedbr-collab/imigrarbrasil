@@ -78,5 +78,15 @@ $resposta = curl_exec($ch);
 $status = curl_getinfo($ch, CURLINFO_HTTP_CODE) ?: 502;
 curl_close($ch);
 
-http_response_code($status >= 200 && $status < 300 ? 200 : 502);
-echo $resposta !== false ? $resposta : '{"ok":false,"error":"crm_indisponivel"}';
+// O NAVEGADOR SÓ FICA SABENDO SE DEU CERTO. Antes a resposta do CRM passava inteira, e
+// com ela `lead_id` e `novo` — o que dizia a qualquer visitante se um telefone digitado
+// já era caso aberto no escritório. O CRM já não manda esses campos; este filtro garante
+// que nada além de ok/erro saia daqui, mesmo que um dia ele volte a mandar.
+if ($status >= 200 && $status < 300) {
+    http_response_code(200);
+    exit('{"ok":true}');
+}
+http_response_code(502);
+$decodificada = is_string($resposta) ? json_decode($resposta, true) : null;
+$erro = is_array($decodificada) ? ($decodificada['error'] ?? null) : null;
+echo json_encode(['ok' => false, 'error' => is_string($erro) ? substr(preg_replace('/[^a-z_]/', '', $erro), 0, 60) : 'crm_indisponivel']);

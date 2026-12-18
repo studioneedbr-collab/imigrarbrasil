@@ -153,7 +153,13 @@ X-Imigrar-Token: <o segredo>
 ```
 
 `nome` é obrigatório, mais **telefone ou e-mail** (um dos dois). O resto é opcional.
-Telefone em qualquer formato. Resposta: `{"ok":true,"lead_id":"…","novo":true}`.
+Telefone em qualquer formato. Resposta: sempre `{"ok":true}` — sem id e sem dizer se o caso
+era novo, porque isso contava a qualquer visitante se um telefone já era cliente.
+
+**Telefone que já é caso não muda nada na ficha.** Nome, e-mail, triagem e etapa ficam como
+estão; o envio vira um **lembrete para o dia** no caso (autor `site`), com o que foi
+digitado, e quem atende decide o que aproveitar. Um formulário anônimo não prova que é a
+mesma pessoa.
 Erros: `400` dados incompletos · `401` token errado · `503` segredo não configurado do
 nosso lado.
 

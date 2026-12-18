@@ -103,25 +103,7 @@ export type ConfigSite = z.infer<typeof configSchema>;
 
 export const SCHEMA_POR_TIPO = { post: postSchema, servico: servicoSchema, config: configSchema } as const;
 
-/**
- * HTML que o painel aceita no conteúdo.
- *
- * Quem edita é a equipe, mas o HTML vai para um site público: um <script> colado por
- * engano — ou de um texto copiado de outro lugar — rodaria para todo visitante. Tira
- * script, iframe que não seja de vídeo, atributos de evento e links javascript:. Não é um
- * sanitizador completo; é a trava contra o acidente, e a edição é restrita a admin e
- * advogado.
- */
-export function limparHtmlDoSite(html: string): string {
-  return html
-    .replace(/<\s*(script|style|object|embed|form|input|button|textarea|select)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
-    .replace(/<\s*(script|style|object|embed|form|input|button|link|meta|base)\b[^>]*\/?>/gi, "")
-    .replace(/<\s*iframe\b(?![^>]*src\s*=\s*["']https:\/\/(?:www\.)?(?:youtube(?:-nocookie)?\.com|player\.vimeo\.com)\/)[\s\S]*?(?:<\s*\/\s*iframe\s*>|\/>)/gi, "")
-    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/\s+(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|data):[^"']*\2/gi, "")
-    .replace(/\s+style\s*=\s*("[^"]*"|'[^']*')/gi, "")
-    .trim();
-}
+// O HTML do conteúdo é limpo no servidor por `limparHtmlDoSite` (lib/site/limpar-html.ts).
 
 /** Minutos de leitura, como o site mostra (200 palavras por minuto). */
 export function minutosDeLeitura(html: string): number {

@@ -134,6 +134,34 @@ const schema = z
     path: ["telefone"],
   });
 
+/** A data de hoje (YYYY-MM-DD) em Brasília: o lembrete aparece no "Meus" do mesmo dia. */
+function hojeEmBrasilia(agora = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
+}
+
+/**
+ * O que o novo envio trouxe, para quem atende ler e decidir. Nada daqui entra na ficha
+ * sozinho — por isso o rótulo diz "digitou", e não "nome" ou "e-mail".
+ */
+function notaDeNovoEnvio(
+  dados: { nome: string; telefone?: string; mensagem?: string; pagina?: string; ref?: string },
+  origem: string,
+  email: string | undefined,
+): string {
+  return [
+    `Novo envio do site (${origem}). Nada da ficha foi alterado — confira se é a mesma pessoa antes de aproveitar.`,
+    `Nome digitado: ${dados.nome}`,
+    dados.telefone ? `Telefone digitado: ${dados.telefone}` : "",
+    email ? `E-mail digitado: ${email}` : "",
+    dados.pagina ? `Página: ${dados.pagina}` : "",
+    dados.ref ? `Indicação (ref): ${dados.ref}` : "",
+    dados.mensagem ? `O que escreveu:\n${dados.mensagem}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 5000);
+}
+
 export async function POST(req: NextRequest) {
   const headers = cors(req.headers.get("origin"));
 
@@ -172,17 +200,38 @@ export async function POST(req: NextRequest) {
     const conv = await repo.getOrCreateConversation(chave, dados.nome);
     const jaExiste = await repo.getLeadByConversation(conv.id);
 
+    const origem = dados.origem?.trim() || "formulário do site";
+
+    // ── CASO QUE JÁ EXISTE: NÃO SE MEXE EM NADA, SÓ SE AVISA ───────────────────────
+    //
+    // Antes, achar o lead pelo telefone era licença para reescrever: o nome e o e-mail do
+    // formulário "mandavam", e a triagem do texto novo entrava por cima da ficha. Só que
+    // esta porta é PÚBLICA — o formulário do site — e o telefone de alguém não é segredo
+    // nenhum. Qualquer pessoa que soubesse o número de um cliente trocava o nome, o e-mail
+    // de retorno e a nacionalidade do caso dele na fila do escritório, sem sessão e sem
+    // deixar rastro de quem foi.
+    //
+    // A ficha de quem já é caso foi escrita pela conversa e pelo time; um formulário
+    // anônimo não tem como provar que é a mesma pessoa. Então o envio vira um LEMBRETE
+    // para hoje, com tudo o que veio, e quem atende decide o que aproveitar.
+    if (jaExiste) {
+      await repo.criarLembrete({
+        leadId: jaExiste.id,
+        quando: hojeEmBrasilia(),
+        nota: notaDeNovoEnvio(dados, origem, email),
+        autor: "site",
+      });
+      return NextResponse.json({ ok: true }, { headers });
+    }
+
     // A MESMA LEITURA DETERMINÍSTICA DO WHATSAPP. O que a pessoa escreveu no formulário
     // passa pela triagem de sempre (lib/agent/triagem.ts): nacionalidade, onde ela está,
     // o que procura, sinal de prazo. A ficha do site chega ao time no mesmo formato da
     // ficha do WhatsApp, e não como um texto solto que alguém ainda vai ter que ler.
-    const daTriagem = dados.mensagem
-      ? capturarDadosDoLead(dados.mensagem, jaExiste) ?? {}
-      : {};
+    const daTriagem = dados.mensagem ? capturarDadosDoLead(dados.mensagem, null) ?? {} : {};
 
     // O nome e o e-mail do formulário mandam: foram digitados pela pessoa, num campo com
     // rótulo. Valem mais do que qualquer coisa deduzida do texto livre.
-    const origem = dados.origem?.trim() || "formulário do site";
     const nota = [
       `Origem: ${origem}`,
       dados.pagina ? `\nPágina: ${dados.pagina}` : "",
@@ -190,26 +239,27 @@ export async function POST(req: NextRequest) {
       dados.mensagem ? `\nO que ela escreveu:\n${dados.mensagem}` : "",
     ].join("");
 
-    const lead = await repo.upsertLead(conv.id, {
+    await repo.upsertLead(conv.id, {
       ...daTriagem,
       contactName: dados.nome,
-      // DE QUE PORTA ESTE CASO VEIO. Só na criação: um contato que já era atendimento do
-      // WhatsApp e preencheu o formulário depois continua tendo chegado pelo WhatsApp —
-      // reescrever a origem aqui apagaria de onde ele veio de verdade.
-      ...(jaExiste ? {} : { origem: "site" as const }),
+      // DE QUE PORTA ESTE CASO VEIO. Quem já era caso não passa por aqui (ver acima), então
+      // a origem de quem chegou pelo WhatsApp nunca é reescrita.
+      origem: "site",
       ...(email ? { email } : {}),
-      ...(jaExiste?.notes ? {} : { notes: nota }),
-      // A PRIMEIRA ETAPA DO FUNIL, e só para quem está chegando agora. Quem já é um caso
-      // em andamento não volta para "Novo" porque preencheu um formulário — isso apagaria
-      // o trabalho de quem já estava com ele.
-      ...(jaExiste
-        ? {}
-        : { stage: "novo" as const, status: "new" as const, atendimentoStatus: "novo" as const }),
-      setor: jaExiste?.setor ?? ("comercial" as const),
-      ...(dados.idioma && !jaExiste?.idioma ? { idioma: dados.idioma } : {}),
+      notes: nota,
+      // A PRIMEIRA ETAPA DO FUNIL.
+      stage: "novo",
+      status: "new",
+      atendimentoStatus: "novo",
+      setor: "comercial",
+      ...(dados.idioma ? { idioma: dados.idioma } : {}),
     });
 
-    return NextResponse.json({ ok: true, lead_id: lead.id, novo: !jaExiste }, { headers });
+    // A RESPOSTA NÃO DIZ NADA SOBRE O BANCO. Devolver `lead_id` e `novo` respondia, para
+    // quem mandasse um telefone qualquer, se aquele número já era cliente do escritório —
+    // e aqui ser cliente quer dizer ter um caso migratório aberto. É a mesma resposta para
+    // caso novo, caso existente e robô.
+    return NextResponse.json({ ok: true }, { headers });
   } catch (err) {
     console.error("[captura/site] falhou:", err instanceof Error ? err.message : err);
     return NextResponse.json({ ok: false, error: "falha_interna" }, { status: 500, headers });
