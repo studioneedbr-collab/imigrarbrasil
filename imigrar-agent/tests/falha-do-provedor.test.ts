@@ -63,7 +63,7 @@ describe("a troca automática para o outro provedor", () => {
     expect(provedorFora([falha(1), falha(2)], agora)).toBe(false);
   });
   it("passado o tempo fora, ele é tentado de novo", () => {
-    expect(provedorFora([falha(11), falha(12), falha(13)], agora)).toBe(false);
+    expect(provedorFora([falha(3), falha(4), falha(5)], agora)).toBe(false);
   });
 });
 

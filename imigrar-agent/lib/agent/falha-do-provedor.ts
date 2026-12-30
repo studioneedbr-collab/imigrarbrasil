@@ -72,7 +72,7 @@ export function ehFaltaDeCredito(erro: string | null | undefined): boolean {
 /** Quantas falhas seguidas, sem nenhum sucesso no meio, tiram o provedor da frente. */
 export const FALHAS_PARA_TROCAR = 3;
 /** Por quanto tempo depois da última falha ele fica atrás. */
-export const MINUTOS_FORA = 10;
+export const MINUTOS_FORA = 2;
 
 /**
  * O provedor está fora? Recebe as chamadas dele, da mais recente para a mais antiga.
