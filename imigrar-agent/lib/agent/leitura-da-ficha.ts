@@ -17,6 +17,7 @@ import { chamarChat, llmEmUso } from "@/lib/agent/llm";
 import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/registro";
 import type { Lead } from "@/lib/domain/types";
 import { campoDaAberturaConhecido } from "@/lib/domain/ficha";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 /** Quanto esperar pela leitura. Passou disso, o turno segue com o que a regra achou. */
 const ESPERA_MAXIMA_MS = 8000;
@@ -147,7 +148,7 @@ export async function lerAberturaComLlm(
       tokensSaida: saida,
       duracaoMs: Date.now() - inicio,
       ok: res.ok,
-      erro: res.ok ? undefined : `HTTP ${res.status}`,
+      erro: res.ok ? undefined : motivoDaFalha(res),
     });
     if (!res.ok) return null;
     return interpretarLeitura(corpo.choices?.[0]?.message?.content ?? "");

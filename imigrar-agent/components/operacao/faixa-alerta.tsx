@@ -87,13 +87,13 @@ export default async function FaixaAlerta() {
           <div className="min-w-0">
             <p className="text-sm font-semibold">
               {saude.ia.configurado && !saude.ia.funcionando
-                ? "O agente não está pensando"
+                ? saude.ia.titulo ?? "O agente não está pensando"
                 : "A captação está parada"}
             </p>
             <p className="mt-0.5 text-sm leading-relaxed text-white/90">
               {saude.motivo}{" "}
               {saude.ia.configurado && !saude.ia.funcionando ? (
-                <>As conversas continuam sendo respondidas, mas pelo caminho determinístico — ela acolhe e encaminha, sem conduzir.</>
+                <>{saude.ia.complemento ?? "As conversas continuam sendo respondidas, mas pelo caminho determinístico — ela acolhe e encaminha, sem conduzir."}</>
               ) : ultimaMensagem.em ? (
                 <>Última mensagem recebida em {fmtDate(ultimaMensagem.em)}.</>
               ) : (

@@ -2,6 +2,7 @@ import { chamarChat, type Llm } from "@/lib/agent/llm";
 import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/registro";
 import { AGENT_TOOLS, executeTool } from "@/lib/agent/tools";
 import type { AgentTurn, AgentRunResult, ToolCallTrace } from "@/lib/agent/runner";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 const MAX_TOOL_ITERATIONS = 6;
 
@@ -95,7 +96,7 @@ async function chatCompletion(
   }
   if (!res.ok) {
     const corpo = await res.text();
-    contabilizar(undefined, false, `HTTP ${res.status}`);
+    contabilizar(undefined, false, motivoDaFalha(res));
     throw new Error(`${llm.nome} chat failed: ${res.status} ${corpo}`);
   }
   const data = (await res.json()) as {

@@ -21,6 +21,7 @@ import { chamarChat, todosOsLlms, type Llm, type ProvedorLlm } from "@/lib/agent
 import { getRepository } from "@/lib/data";
 import { saudeDoProvedor } from "@/lib/custos/resumo";
 import type { TipoChamadaLlm } from "@/lib/domain/types";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 export type CategoriaProvedor = "llm" | "transcricao" | "embedding";
 
@@ -213,7 +214,7 @@ export async function testarLlm(llm: Llm): Promise<ResultadoDoTeste> {
       provedor: llm.provedor, modelo: llm.modelo, tipo: "redacao",
       tokensEntrada: corpo.usage?.prompt_tokens ?? 0,
       tokensSaida: corpo.usage?.completion_tokens ?? 0,
-      duracaoMs: latenciaMs, ok: res.ok, erro: res.ok ? null : `HTTP ${res.status}`,
+      duracaoMs: latenciaMs, ok: res.ok, erro: res.ok ? null : motivoDaFalha(res),
     });
     return {
       ok: res.ok,
@@ -265,7 +266,7 @@ export async function testarProvedor(chave: ProvedorNoPainel["chave"]): Promise<
       const latenciaMs = Date.now() - inicio;
       await registrarChamada({
         provedor: "tei", modelo: embeddingsConfig.model, tipo: "embedding",
-        duracaoMs: latenciaMs, ok: res.ok, erro: res.ok ? null : `HTTP ${res.status}`,
+        duracaoMs: latenciaMs, ok: res.ok, erro: res.ok ? null : motivoDaFalha(res),
       });
       return { ok: res.ok, latenciaMs, detalhe: res.ok ? "O endpoint respondeu." : `Respondeu ${res.status}.` };
     }
@@ -276,12 +277,12 @@ export async function testarProvedor(chave: ProvedorNoPainel["chave"]): Promise<
     const key = chave === "openai-transcricao" ? env.openaiKey : embeddingsConfig.openaiKey;
     if (!key) return { ok: false, latenciaMs: 0, detalhe: "Credencial não configurada." };
     const modelo = embeddingsConfig.model;
-    const res = await fetch("https://api.openai.com/v1/embeddings", {
+    const res = await comMotivo(await fetch("https://api.openai.com/v1/embeddings", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model: modelo, input: "ping", dimensions: embeddingsConfig.dim }),
       cache: "no-store",
-    });
+    }));
     const latenciaMs = Date.now() - inicio;
     const corpo = (await res.json().catch(() => ({}))) as {
       usage?: { prompt_tokens?: number };
@@ -290,7 +291,7 @@ export async function testarProvedor(chave: ProvedorNoPainel["chave"]): Promise<
     await registrarChamada({
       provedor: "openai", modelo, tipo: "embedding",
       tokensEntrada: corpo.usage?.prompt_tokens ?? 0,
-      duracaoMs: latenciaMs, ok: res.ok, erro: res.ok ? null : `HTTP ${res.status}`,
+      duracaoMs: latenciaMs, ok: res.ok, erro: res.ok ? null : motivoDaFalha(res),
     });
     return {
       ok: res.ok,

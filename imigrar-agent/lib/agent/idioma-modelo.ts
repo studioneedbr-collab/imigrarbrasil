@@ -28,6 +28,7 @@
 import { chamarChat, llmEscolhido } from "@/lib/agent/llm";
 import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/registro";
 import { idiomaDaConversa } from "@/lib/agent/idioma";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 const INSTRUCAO =
   "Você identifica idiomas. Recebe uma mensagem de WhatsApp e responde APENAS o código " +
@@ -99,7 +100,7 @@ export async function detectarIdiomaComModelo(
         temperature: 0,
     });
     if (!res.ok) {
-      contabilizar(undefined, false, `HTTP ${res.status}`);
+      contabilizar(undefined, false, motivoDaFalha(res));
       return undefined;
     }
     const data = (await res.json()) as {

@@ -2,6 +2,7 @@ import type { MediaKind } from "@/lib/domain/types";
 import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/registro";
 import { chamarChat, todosOsLlms, type Llm } from "@/lib/agent/llm";
 import { emTeste } from "@/lib/env";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 // LEITURA DE DOCUMENTOS recebidos no WhatsApp (foto de passaporte, protocolo, certidão).
 //
@@ -165,7 +166,7 @@ export async function readDocument(input: {
       await registrarChamada({
         provedor: leitor.provedor, modelo: leitor.modelo, tipo: "extracao",
         conversationId: input.conversationId, duracaoMs: Date.now() - inicio,
-        ok: false, erro: `HTTP ${resp.status}`,
+        ok: false, erro: motivoDaFalha(resp),
       });
       return null;
     }

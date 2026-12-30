@@ -17,6 +17,7 @@
 import { createServerClient } from "@/lib/supabase/client";
 import { embeddingsConfig, useSupabase } from "@/lib/env";
 import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/registro";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 /** Uma linha do `buscar_chunks` (migration 017). */
 export interface ChunkRecuperado {
@@ -120,17 +121,17 @@ export async function embeddingDaConsulta(texto: string): Promise<number[] | nul
     if (c.provider === "openai") {
       if (!c.openaiKey) return null;
       const inicio = Date.now();
-      const res = await fetch("https://api.openai.com/v1/embeddings", {
+      const res = await comMotivo(await fetch("https://api.openai.com/v1/embeddings", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.openaiKey}` },
         body: JSON.stringify({ model: c.model, input: texto, dimensions: c.dim }),
         cache: "no-store",
-      });
+      }));
       if (!res.ok) {
         console.error("[rag] embedding falhou:", res.status, await res.text().catch(() => ""));
         await registrarChamada({
           provedor: "openai", modelo: c.model, tipo: "embedding",
-          duracaoMs: Date.now() - inicio, ok: false, erro: `HTTP ${res.status}`,
+          duracaoMs: Date.now() - inicio, ok: false, erro: motivoDaFalha(res),
         });
         return null;
       }
@@ -189,17 +190,17 @@ export async function embeddingsDeLote(textos: string[]): Promise<number[][] | n
     if (c.provider === "openai") {
       if (!c.openaiKey) return null;
       const inicio = Date.now();
-      const res = await fetch("https://api.openai.com/v1/embeddings", {
+      const res = await comMotivo(await fetch("https://api.openai.com/v1/embeddings", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.openaiKey}` },
         body: JSON.stringify({ model: c.model, input: textos, dimensions: c.dim }),
         cache: "no-store",
-      });
+      }));
       if (!res.ok) {
         console.error("[rag] lote de embeddings falhou:", res.status);
         await registrarChamada({
           provedor: "openai", modelo: c.model, tipo: "embedding",
-          duracaoMs: Date.now() - inicio, ok: false, erro: `HTTP ${res.status}`,
+          duracaoMs: Date.now() - inicio, ok: false, erro: motivoDaFalha(res),
         });
         return null;
       }

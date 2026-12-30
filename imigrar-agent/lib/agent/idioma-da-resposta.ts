@@ -27,6 +27,7 @@ import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/regis
 import { detectarIdioma } from "@/lib/agent/idioma";
 import { emFrases } from "@/lib/agent/verificador-de-saida";
 import { nomeDoIdioma } from "@/lib/domain/idiomas";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 /** As escritas não latinas que esta operação atende, e o alfabeto de cada uma. */
 const ESCRITA_DO_IDIOMA: Record<string, RegExp> = {
@@ -115,7 +116,7 @@ export async function traduzirResposta(p: {
       timeoutMs: p.timeoutMs,
     });
     if (!res.ok) {
-      contabilizar(undefined, false, `HTTP ${res.status}`);
+      contabilizar(undefined, false, motivoDaFalha(res));
       return null;
     }
     const data = (await res.json()) as {

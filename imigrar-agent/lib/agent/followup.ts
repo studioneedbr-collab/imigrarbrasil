@@ -3,6 +3,7 @@ import { NOME_DO_IDIOMA } from "@/lib/agent/idioma";
 import { DEFAULT_IDENTITY } from "@/lib/agent/training";
 import type { Conversation, Message } from "@/lib/domain/types";
 import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/registro";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 // Follow-up gerado pelo DeepSeek com o CONTEXTO da conversa — nunca genérico.
 // Retoma exatamente de onde parou (serviço/assunto + nome, quando houver).
@@ -69,7 +70,7 @@ export async function generateFollowupMessage(
       await registrarChamada({
         provedor: llm.provedor, modelo: llm.modelo, tipo: "redacao",
         conversationId: conversation.id, duracaoMs: Date.now() - inicio,
-        ok: false, erro: `HTTP ${res.status}`,
+        ok: false, erro: motivoDaFalha(res),
       });
       return FALLBACK;
     }

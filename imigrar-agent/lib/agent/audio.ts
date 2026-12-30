@@ -14,6 +14,7 @@
 
 import { env } from "@/lib/env";
 import { registrarChamada } from "@/lib/custos/registro";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 const MODELO = process.env.OPENAI_TRANSCRIBE_MODEL ?? "whisper-1";
 
@@ -177,19 +178,19 @@ export async function transcreverAudio(input: {
     form.append("response_format", "verbose_json");
 
     const inicio = Date.now();
-    const resp = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+    const resp = await comMotivo(await fetch("https://api.openai.com/v1/audio/transcriptions", {
       method: "POST",
       headers: { Authorization: `Bearer ${env.openaiKey}` },
       body: form,
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
-    });
+    }));
     if (!resp.ok) {
       console.error("[audio] transcrição falhou:", resp.status);
       await registrarChamada({
         provedor: "openai", modelo: MODELO, tipo: "transcricao",
         conversationId: input.conversationId, duracaoMs: Date.now() - inicio,
-        ok: false, erro: `HTTP ${resp.status}`,
+        ok: false, erro: motivoDaFalha(resp),
       });
       return null;
     }

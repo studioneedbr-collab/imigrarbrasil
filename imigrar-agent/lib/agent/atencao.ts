@@ -13,6 +13,7 @@ import { chamarChat, type Llm } from "@/lib/agent/llm";
 import { registrarChamada, tokensDe, type UsoDeTokens } from "@/lib/custos/registro";
 import { mensagemSemConteudo } from "@/lib/agent/triagem";
 import { fezPergunta } from "@/lib/agent/conversa";
+import { comMotivo, motivoDaFalha } from "@/lib/agent/falha-do-provedor";
 
 export const LIMITE_DA_CONFERENCIA_MS = 6_000;
 
@@ -91,7 +92,7 @@ export async function conferirAtencao(p: {
       tokensSaida: saida,
       duracaoMs: Date.now() - inicio,
       ok: res.ok,
-      erro: res.ok ? undefined : `HTTP ${res.status}`,
+      erro: res.ok ? undefined : motivoDaFalha(res),
     });
     return res.ok ? interpretarConferencia(corpo.choices?.[0]?.message?.content ?? "") : null;
   } catch (err) {

@@ -20,6 +20,7 @@
 
 import { env, emTeste } from "@/lib/env";
 import { getRepository } from "@/lib/data";
+import { chamadasRecentes, comMotivo, provedorFora } from "@/lib/agent/falha-do-provedor";
 
 export type ProvedorLlm = "deepseek" | "openai";
 
@@ -114,7 +115,24 @@ export async function todosOsLlms(): Promise<{ ativo: ProvedorLlm; llms: Llm[] }
  * (idioma, follow-up) que já têm o próprio "se falhar, segue sem".
  */
 export async function llmEscolhido(): Promise<Llm> {
-  return (await todosOsLlms()).llms[0];
+  const { llms } = await todosOsLlms();
+  if (emTeste) return llms[0];
+  return (await naOrdemDeAgora(llms))[0];
+}
+
+/**
+ * O escolhido fica na frente — a não ser que as últimas chamadas dele tenham falhado todas
+ * e o outro tenha credencial. Aí o outro responde por um tempo (lib/agent/falha-do-provedor.ts).
+ * Em 22/12/2026 a OpenAI ficou sem crédito e só a conversa trocava: a leitura da ficha e a
+ * classificação insistiram nela, e falharam, por uma semana.
+ */
+async function naOrdemDeAgora(llms: Llm[]): Promise<Llm[]> {
+  const [primeiro, segundo] = llms;
+  if (!segundo?.configurado) return llms;
+  const fora = primeiro.configurado ? provedorFora(await chamadasRecentes(primeiro.provedor)) : true;
+  if (!fora) return llms;
+  if (provedorFora(await chamadasRecentes(segundo.provedor))) return llms;
+  return [segundo, primeiro];
 }
 
 /**
@@ -127,7 +145,7 @@ export async function llmEscolhido(): Promise<Llm> {
  */
 export async function llmsDisponiveis(): Promise<Llm[]> {
   if (emTeste) return [];
-  return (await todosOsLlms()).llms.filter((l) => l.configurado);
+  return (await naOrdemDeAgora((await todosOsLlms()).llms)).filter((l) => l.configurado);
 }
 
 /** O primeiro que pode responder, ou null — aí o atendimento é o determinístico. */
@@ -184,7 +202,7 @@ export function corpoDoChat(
  */
 export const LIMITE_DA_CHAMADA_MS = 30_000;
 
-export function chamarChat(
+export async function chamarChat(
   llm: Llm,
   p: {
     messages: unknown[];
@@ -195,11 +213,13 @@ export function chamarChat(
     timeoutMs?: number;
   },
 ): Promise<Response> {
-  return fetch(`${llm.baseUrl}/chat/completions`, {
+  // comMotivo: com erro, o corpo vira o motivo do registro ("insufficient_quota"), e não
+  // só "HTTP 429". Quem chama segue lendo a resposta como sempre.
+  return comMotivo(await fetch(`${llm.baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${llm.key}` },
     body: JSON.stringify(corpoDoChat(llm, p)),
     cache: "no-store",
     signal: AbortSignal.timeout(Math.max(1, Math.min(p.timeoutMs ?? LIMITE_DA_CHAMADA_MS, LIMITE_DA_CHAMADA_MS))),
-  });
+  }));
 }
